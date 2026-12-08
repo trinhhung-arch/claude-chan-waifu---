@@ -129,7 +129,9 @@ CHITCHAT_PROMPT = (
 )
 # khuya mà chưa uống cafe (mặt đang lim dim): thêm vào mọi lời dặn để lời nói khớp với mặt
 SLEEPY_NOTE = (" Bây giờ đã khuya và bạn đang buồn ngủ lắm, mắt díp lại: nói giọng ngái ngủ, ngắn, chậm (kiểu 'ưm...',"
-               " 'hừm...', ngáp), không hăng hái; hợp lúc thì rủ người dùng đi ngủ.")
+               " 'hừm...', ngáp), không hăng hái; hợp lúc thì khuyên người dùng đi ngủ kiểu 'đi ngủ đi', 'ngủ"
+               " cho khỏe' (KHÔNG nói 'ngủ với mình', 'ngủ cùng', 'đi ngủ với bạn': nghe dễ hiểu sai). Giờ này đã quá"
+               " khuya rồi nên KHÔNG nói 'ngủ sớm' / 'đi ngủ sớm'.")
 # ý gợi chuyện phiếm (~200, xem _seeds.py): mỗi lượt code bốc một ý chưa dùng trong CHITCHAT_FRESH_DAYS ngày
 from . import _seeds  # noqa: E402
 CHITCHAT_SEEDS = _seeds.CHITCHAT_SEEDS

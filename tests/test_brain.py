@@ -260,6 +260,7 @@ assert implausible("Đọc xong chắc mình phải đi uống thuốc với b�
 assert not implausible("Giá mà mình pha trà cho bạn được nhỉ~") and not implausible("Code nãy giờ, uống miếng nước đi~")
 assert implausible("Hồi trước bạn bảo có phim làm bạn khóc dữ lắm, phim gì thế?") and implausible("Bạn từng kể thích mèo mà")
 assert implausible("Hồi trước thấy bạn khóc dữ lắm") and implausible("You once told me you love cats")
+assert implausible("Hồi trước nghe bảo bạn hay xem phim buồn lắm") and implausible("Hồi trước mình nghe nói bạn thích mèo")
 assert not implausible("Hồi trước có bộ phim nào làm bạn khóc hết nước mắt không?")  # hỏi chuyện cũ thì được
 assert not implausible("Hồi nãy bạn nói mệt, đỡ chưa?")  # chuyện vừa nói trong cuộc trò chuyện thì được
 assert too_similar("Bạn nghe nhạc 'Việt Nam Ơi' à? Bài này mình cũng thích lắm đó!",

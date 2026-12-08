@@ -52,7 +52,8 @@ IMPLAUSIBLE = re.compile(
     r"|(?<!giá mà )mình (?:(?:sẽ|đi|để|nên|phải|muốn) )*(pha|nấu|mang|mua|lấy|rót) (cho bạn )?(trà|nước|cà phê|cơm|mì|đồ ăn|thuốc|bánh)"
     r"|(đi|cùng) uống thuốc|ăn cùng bạn|đi ăn cùng"
     # bịa ký ức: "hồi trước bạn bảo...", "bạn từng kể..." (chỉ lọc câu tự nói; trúng cả câu nhắc ký ức thật thì nói câu khác)
-    r"|hồi trước (?:thấy |nghe )?bạn (?:bảo|kể|nói)|bạn (?:từng|có lần) (?:kể|bảo|nói)"
+    r"|hồi trước (?:thấy |nghe )?bạn (?:bảo|kể|nói)|hồi trước (?:mình )?(?:nghe|thấy) (?:bảo|nói|kể)"
+    r"|bạn (?:từng|có lần) (?:kể|bảo|nói)"
     r"|your face|your expression|i can see you|(?<!wish )i'?ll (make|bring|cook) you"
     r"|you once (?:told|said|mentioned)|you (?:told me|mentioned) before", re.IGNORECASE)
 
