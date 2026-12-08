@@ -101,7 +101,7 @@ class CafeRun:
             if lab is not None and lab.winfo_exists():
                 lab.winfo_toplevel().destroy()
         if given:
-            c.awake_until = time.time() + CAFE_AWAKE_MINUTES * 60  # tỉnh rồi: nói xong về mỉm cười, không lim dim nữa
+            c.state.awake_until = time.time() + CAFE_AWAKE_MINUTES * 60  # tỉnh rồi: nói xong về mỉm cười, không lim dim nữa
             c.say(pick("cafe_thanks"), "phe_qua")
             c.burst("heart", 3)
         elif given is False:

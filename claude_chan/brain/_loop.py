@@ -9,7 +9,7 @@ from collections import deque
 from datetime import date
 
 from ..core.config import (ANSWER_MODEL, ANSWER_ON, BUSY_TALK_SECONDS, CHAT_EMOTES, CHITCHAT_CHANCE, CHITCHAT_FRESH_DAYS, CHITCHAT_PROMPT, CHITCHAT_SEEDS, COMMENT_GAP, COMMENT_ON, COMMENT_PROMPT, GAME_INTERVAL,
-                           HANDS_OFF_SECONDS, HISTORY_TURNS, INTERVAL, MOCK, RECAP_CHANCE, SAME_TAB_GAP, SAME_TAB_MAX, STILL_TALK_SECONDS, SWITCH_CHANCE, SWITCH_SETTLE, TITLE, tr)
+                           HANDS_OFF_SECONDS, HISTORY_TURNS, INTERVAL, MOCK, NIGHT_HOURS, SLEEPY_NOTE, RECAP_CHANCE, SAME_TAB_GAP, SAME_TAB_MAX, STILL_TALK_SECONDS, SWITCH_CHANCE, SWITCH_SETTLE, TITLE, tr)
 from ..core import config
 from ..desktop import active_title, activity_key, fullscreen, idle_seconds, now_playing, playing_music
 from ..dialogue import pick
@@ -89,6 +89,11 @@ def pick_seed(rnd=random, today=None):
     return seed
 
 
+def sleepy_note(state):
+    """Khuya chưa uống cafe: mặt nhân vật lim dim, nên lời nói cũng phải ngái ngủ cho khớp."""
+    return SLEEPY_NOTE if time.localtime().tm_hour in NIGHT_HOURS and time.time() > state.awake_until else ""
+
+
 def weather_note(sky, recent=()):
     """Câu báo model thời tiết thật (state.sky) làm thông tin nền; mấy câu gần đây đã nhắc thời tiết thì cấm nhắc,
     kẻo câu nào cũng "trời mưa nhớ mang ô". Chưa biết thời tiết thì bảo model đừng nói tới (kẻo tự bịa)."""
@@ -96,7 +101,8 @@ def weather_note(sky, recent=()):
         return " Bạn KHÔNG biết thời tiết ngoài trời lúc này, đừng nói gì về thời tiết."
     code, temp, place = sky
     desc = next((t for lo, hi, t in SKY_TEXT if lo <= code <= hi), "")
-    fact = f"{place}: {desc + ', ' if desc else ''}{round(temp)}°C"
+    fact = (f"{place}, đúng chỗ người dùng đang ở (chắc chắn rồi: đừng hỏi họ ở đâu hay chỗ họ có mưa / lạnh không): "
+            f"{desc + ', ' if desc else ''}{round(temp)}°C")
     if any(WEATHER_WORDS_SAID.search(line) for line in recent):
         return f" (Thời tiết lúc này ở {fact}. Bạn vừa nhắc thời tiết rồi: lần này KHÔNG nói về thời tiết.)"
     return f" (Thông tin nền: thời tiết lúc này ở {fact}. Chỉ thỉnh thoảng nhắc tới khi hợp, đừng lần nào cũng nói.)"
@@ -241,10 +247,11 @@ def worker(out, asks, state):
                                f'Người dùng nói với bạn: "{text}". Đây là nói chuyện phiếm: đáp lại tự nhiên như nhắn tin với bạn'
                                " thân, 1-2 câu ngắn (theo GIỌNG NÓI), rồi chọn emote hợp cảm xúc.")
                               + (" Lúc này bạn KHÔNG được xem màn hình, chỉ trả lời bằng hiểu biết của mình." if blind
-                                 else f' Bạn không thấy màn hình lúc này, chỉ biết người dùng đang mở cửa sổ "{title}".'))
+                                 else f' Bạn không thấy màn hình lúc này, chỉ biết người dùng đang mở cửa sổ "{title}"'
+                                      " (chỉ để hiểu ngữ cảnh: đừng nhắc tên cửa sổ / file đó, trừ khi họ hỏi về nó)."))
                     if MUSIC_WORDS_SAID.search(text) or re.search(r"\b(nghe|bài|listen)", text, re.IGNORECASE):
                         prompt += music_note()  # hỏi tới nhạc thì mới báo đang phát gì
-                    prompt += weather_note(state.sky)  # "trời hôm nay thế nào" thì trả lời được
+                    prompt += weather_note(state.sky) + sleepy_note(state)  # "trời hôm nay thế nào" thì trả lời được
                     prompt = reply_note + prompt  # đặt đầu lời dặn: để cuối thì model hay bỏ qua
                     if not blind:
                         prompt += timeline_note(timeline[1:])
@@ -346,7 +353,7 @@ def worker(out, asks, state):
                 line, emote = "(thử) Chuyện phiếm nè: bạn ăn gì chưa?", random.choice(CHAT_EMOTES)
             elif chit:
                 said = [old for old, _ in recent]
-                prompt = CHITCHAT_PROMPT.format(now=time.strftime("%H:%M"), topic=pick_seed()) + weather_note(state.sky, said) + (
+                prompt = CHITCHAT_PROMPT.format(now=time.strftime("%H:%M"), topic=pick_seed()) + weather_note(state.sky, said) + sleepy_note(state) + (
                     " Mấy câu bạn vừa nói: " + " | ".join(said) + ". Lần này nói chuyện KHÁC hẳn, đừng lặp ý." if said else "")
                 t0 = time.time()
                 line, emote, _ = comment(prompt, None, asks, list(history), activity=False)
@@ -361,7 +368,7 @@ def worker(out, asks, state):
                               else " Họ VỪA chuyển sang việc này: nói về việc mới, đừng nhắc việc trước.") if was_switch else "")
                           + " Luôn nói về việc HIỆN TẠI trên màn hình"
                           + ("." if recap else "; đừng kể lại họ vừa làm gì trước đó.")
-                          + music_note(same) + weather_note(state.sky, [old for old, _ in recent]))
+                          + music_note(same) + weather_note(state.sky, [old for old, _ in recent]) + sleepy_note(state))
                 if same:
                     prompt += (" Mấy câu bạn vừa nói: " + " | ".join(same)  # lần này phải nói ý khác hẳn, không lặp
                                + ". Lần này nói ý KHÁC hẳn (chuyện khác, kiểu câu khác), đừng lặp lại.")

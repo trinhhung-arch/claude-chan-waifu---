@@ -124,8 +124,12 @@ CHITCHAT_PROMPT = (
     "Bây giờ là {now}. Bạn ngồi cạnh bạn mình nãy giờ và muốn bắt chuyện phiếm cho vui, KHÔNG nói về màn hình hay việc họ "
     "đang làm. Lần này bắt chuyện quanh ý: {topic} (tự nói theo cách của bạn, đừng chép nguyên ý). Nói MỘT câu ngắn tự nhiên như bạn thân (theo GIỌNG NÓI). Đừng mở đầu bằng giờ giấc "
     "('Sáng sớm mà...', 'Tối rồi mà...') trừ khi chủ đề là giờ này trong ngày; KHÔNG mở đầu bằng 'Nè' hay 'Này'. Không bịa chuyện về họ ngoài những gì bạn "
-    "nhớ. Rồi chọn emote hợp cảm xúc."
+    "nhớ: điều không có trong danh sách bạn nhớ thì hỏi như lần đầu, KHÔNG nói 'hồi trước bạn bảo / bạn từng kể'. "
+    "Rồi chọn emote hợp cảm xúc."
 )
+# khuya mà chưa uống cafe (mặt đang lim dim): thêm vào mọi lời dặn để lời nói khớp với mặt
+SLEEPY_NOTE = (" Bây giờ đã khuya và bạn đang buồn ngủ lắm, mắt díp lại: nói giọng ngái ngủ, ngắn, chậm (kiểu 'ưm...',"
+               " 'hừm...', ngáp), không hăng hái; hợp lúc thì rủ người dùng đi ngủ.")
 # ý gợi chuyện phiếm (~200, xem _seeds.py): mỗi lượt code bốc một ý chưa dùng trong CHITCHAT_FRESH_DAYS ngày
 from . import _seeds  # noqa: E402
 CHITCHAT_SEEDS = _seeds.CHITCHAT_SEEDS

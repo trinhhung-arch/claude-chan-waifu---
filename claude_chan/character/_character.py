@@ -83,7 +83,6 @@ class Character:
         self.reply_line = None  # câu hỏi Claude-chan vừa tự nói (chuyện phiếm...): bấm bong bóng là mở ô trả lời
         self.choice = None  # đang hỏi có / không: (hàm khi bấm Có, hàm khi bấm Không)
         self.bubble_extra = 0  # chừa thêm chỗ dưới chữ trong bong bóng (cho hai nút Có / Không)
-        self.awake_until = 0.0  # uống cafe xong: tỉnh táo tới lúc này dù đang khuya
         self.doze_next = False  # nói xong câu này thì gục xuống bàn ngủ luôn (vừa từ chối mua cafe)
         self.on_sleepy = lambda: None  # khuya, đang lim dim: app gán hàm mời mua cafe
         self.wake = {"n": 0, "need": 0, "at": 0.0}
@@ -449,7 +448,7 @@ class Character:
 
     @property
     def sleepy(self):  # khuya (0h - 5h) mà chưa được uống cafe cho tỉnh
-        return time.localtime().tm_hour in NIGHT_HOURS and time.time() > self.awake_until
+        return time.localtime().tm_hour in NIGHT_HOURS and time.time() > self.state.awake_until
 
     def start_thinking(self, key, emote=THINK_EMOTE):
         """Gửi câu hỏi xong: dáng dang_nghi (hoặc emote) + câu chờ, ba chấm chạy cho tới khi có câu trả lời (answered).

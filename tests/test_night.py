@@ -14,7 +14,7 @@ from claude_chan.wellbeing import Wellbeing
 real_hours = CC.NIGHT_HOURS
 try:
     CC.NIGHT_HOURS = range(24)  # giờ nào cũng là khuya
-    sleepy = lambda awake_until: Character.sleepy.fget(NS(awake_until=awake_until))
+    sleepy = lambda awake_until: Character.sleepy.fget(NS(state=NS(awake_until=awake_until)))
     assert sleepy(0.0) and not sleepy(time.time() + 3600)  # chưa uống cafe / vừa uống cafe (tỉnh 60 phút)
     CC.NIGHT_HOURS = range(0)  # ban ngày
     assert not sleepy(0.0)
@@ -67,3 +67,18 @@ assert under_umbrella(left + SIZE * 0.5, top + SIZE * 0.6)  # giữa mặt: dư�
 assert under_umbrella(left + SIZE * 0.1, top + SIZE * 0.3)  # gần mép ô
 assert not under_umbrella(left + SIZE * 0.5, top - 10)  # trên đỉnh ô
 assert not under_umbrella(left - 20, top + SIZE * 0.6)  # ngoài mép ô bên trái
+
+# S. khuya chưa uống cafe: lời dặn model kèm "đang buồn ngủ" để lời nói khớp mặt lim dim; uống cafe / ban ngày thì không
+import claude_chan.brain._loop as BL
+from claude_chan.brain import sleepy_note
+from claude_chan.core.config import SLEEPY_NOTE
+real_hours, st = BL.NIGHT_HOURS, State()
+try:
+    BL.NIGHT_HOURS = range(24)
+    assert sleepy_note(st) == SLEEPY_NOTE
+    st.awake_until = time.time() + 3600
+    assert sleepy_note(st) == ""
+    BL.NIGHT_HOURS, st.awake_until = range(0), 0.0
+    assert sleepy_note(st) == ""
+finally:
+    BL.NIGHT_HOURS = real_hours
