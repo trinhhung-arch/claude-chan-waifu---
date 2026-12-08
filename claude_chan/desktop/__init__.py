@@ -1,5 +1,32 @@
 """Đọc thông tin từ Windows: cửa sổ đang mở, rời máy bao lâu, pin, mạng, cửa sổ toàn màn hình."""
 import ctypes
+import re
+import threading
+import time
+
+from ..core.config import MUSIC_APPS, MUSIC_WORDS
+from ._ear import hears_music, loudest
+
+__all__ = ["accept_drops", "active_title", "activity_key", "battery", "clipboard_image", "clipboard_image_seq", "fullscreen",
+           "hears_music", "idle_seconds", "is_music", "loudest", "now_playing", "online", "playing_music", "screenshot_keys",
+           "window_rect", "windows"]
+
+BROWSERS = ("chrome", "edge", "firefox", "cốc cốc", "coc coc", "brave", "opera")
+# cửa sổ hệ thống thoáng qua (Alt+Tab, thông báo, ô tìm kiếm, menu Start...): không phải người dùng đổi việc
+SYSTEM_WINDOWS = {"task switching", "new notification", "search", "start", "program manager", "notification center",
+                  "action center", "quick settings", "task view", "chuyển đổi tác vụ", "thông báo mới", "tìm kiếm"}
+
+
+def activity_key(title):
+    """Việc đang làm theo tiêu đề cửa sổ, đủ thô để gõ code / đổi file trong cùng app không bị tính là chuyển việc:
+    tên app (phần cuối tiêu đề); trình duyệt thì thêm trang web (phần áp chót, vd "youtube | google chrome")."""
+    parts = [p.strip() for p in re.split(r" [-–—|] ", title or "") if p.strip()]
+    if not parts or (title or "").strip().lower() in SYSTEM_WINDOWS:
+        return ""
+    app = parts[-1].lower()
+    if len(parts) >= 2 and any(b in app for b in BROWSERS):
+        return parts[-2].lower() + " | " + app
+    return app
 
 
 def active_title():
@@ -154,6 +181,9 @@ def fullscreen():
     return r[0] <= 0 and r[1] <= 0 and r[2] >= u.GetSystemMetrics(0) and r[3] >= u.GetSystemMetrics(1)
 
 
+_np_busy = threading.Event()  # đang có một lần hỏi Windows chưa xong
+
+
 def now_playing():
     """(tên bài / video, ca sĩ / kênh, app) đang PHÁT theo Windows (bảng nhạc hiện khi bấm phím âm lượng: Spotify,
     YouTube trên Chrome / Edge, Apple Music, VLC...), không có gì đang phát thì None. Thiếu gói winrt thì đoán qua
@@ -172,10 +202,62 @@ def now_playing():
                 return props.title or "", props.artist or "", session.source_app_user_model_id or ""
         return None
 
-    try:
-        return asyncio.run(ask())
-    except OSError:  # dịch vụ nhạc của Windows chưa sẵn sàng / bị tắt
+    # dịch vụ nhạc của Windows có lúc treo, lệnh hỏi không bao giờ xong (huỷ cũng không được): hỏi ở luồng riêng, chờ
+    # tối đa 3 giây; lần trước còn kẹt thì thôi khỏi hỏi, kẻo mỗi 5 giây lại thêm một luồng kẹt
+    if _np_busy.is_set():
         return None
+    box = []
+
+    def run():
+        try:
+            box.append(asyncio.run(ask()))
+        except OSError:  # dịch vụ nhạc của Windows chưa sẵn sàng / bị tắt
+            box.append(None)
+        finally:
+            _np_busy.clear()
+    _np_busy.set()
+    threading.Thread(target=run, daemon=True).start()
+    for _ in range(30):
+        if box:
+            return box[0]
+        time.sleep(0.1)
+    return None
+
+
+# nguyên chữ thôi: "ost" không khớp "most / post", "ending" không khớp "trending", "cover" không khớp "discover"
+_MUSIC_TITLE = re.compile("|".join(rf"(?<!\w){re.escape(w.strip())}(?!\w)" for w in MUSIC_WORDS))
+
+
+def is_music(playing):
+    """(tên, ca sĩ / kênh, app) đang phát có phải nhạc không: app nghe nhạc thì luôn là nhạc; trình duyệt (YouTube...)
+    thì tên phải có dấu hiệu bài hát, kẻo video thường / podcast cũng nhún."""
+    if not playing:
+        return False
+    title, artist, app = (str(x).lower() for x in playing)
+    # kênh nhạc trên YouTube: "Ca sĩ - Topic", "...VEVO"
+    return (any(a in app for a in MUSIC_APPS) or bool(_MUSIC_TITLE.search(title))
+            or artist.endswith(" - topic") or "vevo" in artist)
+
+
+_listened = {"title": None, "heard": [], "at": 0.0}  # bài / video đang nghe, hai lần nghe gần nhất (nhạc?), lúc nghe
+
+
+def playing_music(playing, listen=False):
+    """Đang phát nhạc không. Tên rõ là nhạc (app nhạc, "MV", "Lyrics", kênh "- Topic"...) thì khỏi nghe; còn lại tin
+    tai: hai lần nghe liền đều ra nhạc mới tính, kẻo cảnh phim có nhạc nền một lúc cũng nhún.
+    listen=True (chỉ gọi ở luồng phụ, nghe mất 3 giây): tới lượt thì nghe; False: dùng kết quả nghe gần nhất."""
+    if not playing:
+        return False
+    if is_music(playing):
+        return True
+    if playing[0] != _listened["title"]:  # đổi video: nghe lại từ đầu
+        _listened.update(title=playing[0], heard=[], at=0.0)
+    if listen and time.time() - _listened["at"] > (60 if len(_listened["heard"]) == 2 else 10):
+        heard = hears_music()
+        _listened["at"] = time.time()
+        if heard is not None:
+            _listened["heard"] = (_listened["heard"] + [heard])[-2:]
+    return len(_listened["heard"]) == 2 and all(_listened["heard"])
 
 
 def _spotify_title():

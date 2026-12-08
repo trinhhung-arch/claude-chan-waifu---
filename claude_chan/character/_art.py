@@ -5,7 +5,7 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageTk
 
-from ..core.config import EMOTE_DIR, EMOTES, KEY, ROOT, SIZE
+from ..core.config import DROWSY_LIDS, COLD_FRAMES, EMOTE_DIR, NIGHT_DOZE, NIGHT_EMOTE, PHONE_FRAMES, RAIN_EMOTE, EMOTES, KEY, ROOT, SIZE
 
 BREATH = 5  # thở: thân cao thêm tối đa 5px (~2%), đáy giữ nguyên
 HEART_IMG = Image.open(ROOT / "tim_pixel.png").convert("RGBA")  # tim pixel bay ra khi được xoa đầu
@@ -22,7 +22,7 @@ def keyed(im):
 def emote_frames():
     """(tên emote, lật?) -> [khung cao SIZE, SIZE+1, ..., SIZE+BREATH]."""
     pics = {}
-    for name in EMOTES:
+    for name in {*EMOTES, *PHONE_FRAMES, NIGHT_EMOTE, NIGHT_DOZE, RAIN_EMOTE, *COLD_FRAMES, *(n for lids in DROWSY_LIDS.values() for n in lids)}:  # + ảnh animation trong thư mục con
         base = Image.open(EMOTE_DIR / f"{name}.png").convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS)
         for flip in (False, True):
             src = ImageOps.mirror(base) if flip else base
@@ -105,6 +105,54 @@ def dot_frames():
     return [keyed(im) for im in frames], [keyed(ImageOps.mirror(im)) for im in frames]  # bên phải đầu, bên trái đầu
 
 
+def typing_frames():
+    """Bong bóng "đang gõ" kiểu Messenger: ba chấm xám lần lượt nảy lên thành sóng, 8 khung một vòng."""
+    lift = [0, 3, 5, 3, 0, 0, 0, 0]  # độ nảy của một chấm theo khung; chấm sau trễ hơn chấm trước 2 khung
+    frames = []
+    for f in range(8):
+        im = Image.new("RGBA", (70, 38), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((1, 1, 68, 36), radius=17, fill="#fffafb", outline="#f08aa0", width=2)
+        for i in range(3):
+            up = lift[(f - 2 * i) % 8]
+            x, y = 21 + i * 14, 20 - up
+            d.ellipse((x - 5, y - 5, x + 5, y + 5), fill="#8a6b75" if up > 2 else "#c9b3ba")
+        frames.append(keyed(im))
+    return frames
+
+
+# Dáng bò lon ton: 12 khung bước vẽ tay (V3_trong_suot/bo_buoc/01..12.png, một vòng chân), chạy lần lượt.
+CRAWL_RATE = 1.6  # vòng mỗi giây: ~52ms mỗi khung, lon ton lẹ
+
+
+@functools.lru_cache(maxsize=None)
+def crawl_images():
+    """Ảnh PIL các khung bước, cỡ SIZE (chạy ở luồng phụ qua warm_crawl)."""
+    return [Image.open(p).convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS)
+            for p in sorted((EMOTE_DIR / "bo_buoc").glob("*.png"))]
+
+
+_crawl = {"thread": None, "frames": None}
+
+
+def warm_crawl():
+    """Dựng khung bước ở luồng phụ (một lần): giao diện không bao giờ phải chờ."""
+    if _crawl["thread"] is None:
+        import threading
+        _crawl["thread"] = threading.Thread(target=crawl_images, daemon=True)
+        _crawl["thread"].start()
+
+
+def crawl_frames():
+    """Các khung bước chân của dáng bò: [(ảnh, ảnh lật)] cho Tk; chưa dựng xong thì None (cứ đi bằng dáng thường)."""
+    if _crawl["frames"] is None:
+        warm_crawl()
+        if _crawl["thread"].is_alive():
+            return None
+        _crawl["frames"] = [(keyed(f), keyed(ImageOps.mirror(f))) for f in crawl_images()]
+    return _crawl["frames"]
+
+
 def food_image(ch, size=64):
     """Đồ ăn cho mini game: emoji màu của Windows (Segoe UI Emoji) vẽ thành ảnh."""
     im = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
@@ -112,16 +160,23 @@ def food_image(ch, size=64):
     return keyed(im.crop(im.getbbox()))
 
 
-def overlay(root):
+def pixel_art(name, scale):
+    """Ảnh pixel art (vd quan_cafe/quan) phóng to đúng scale lần, giữ ô vuông sắc nét (không làm nhoè như LANCZOS)."""
+    im = Image.open(EMOTE_DIR / f"{name}.png").convert("RGBA")
+    return keyed(im.resize((im.width * scale, im.height * scale), Image.NEAREST))
+
+
+def overlay(root, widget=None):
     """Nhãn ảnh trong một cửa sổ trong suốt riêng đè lên nhân vật (ký hiệu bay, ba chấm đang nghĩ): đặt nhãn chung
-    cửa sổ nhân vật thì chỗ màu khoá quanh ảnh "đục thủng" luôn cả nhân vật, lộ màn hình phía sau thành ô vuông."""
+    cửa sổ nhân vật thì chỗ màu khoá quanh ảnh "đục thủng" luôn cả nhân vật, lộ màn hình phía sau thành ô vuông.
+    widget(win): dựng thứ khác thay cho nhãn ảnh (vd Canvas vẽ hạt mưa), nền phải là KEY."""
     win = tk.Toplevel(root)
     win.withdraw()
     win.overrideredirect(True)
     win.attributes("-topmost", True)
     win.attributes("-transparentcolor", KEY)
     win.config(bg=KEY)  # nền cửa sổ cũng trong suốt: không thì lúc mới hiện lóe một ô xám
-    lab = tk.Label(win, bg=KEY, bd=0)
+    lab = widget(win) if widget else tk.Label(win, bg=KEY, bd=0)
     lab.pack()
     win.update_idletasks()
     u, h = ctypes.windll.user32, ctypes.c_void_p(int(win.wm_frame(), 16))

@@ -1,16 +1,38 @@
 """Gọi model qua Ollama (máy này hoặc máy khác trong mạng): lời dặn hệ thống + ký ức + lịch sử, ép trả JSON đúng khuôn."""
+import json
+import sys
 import time
 
-from ..core.config import CHAT_EMOTES, EMOTE_GUIDE, LANGUAGE, PERSONA, VISION_MODEL
+from ..core.config import ANSWER_MODEL, CHAT_EMOTES, EMOTE_GUIDE, LANGUAGE, PERSONA, VISION_MODEL
 from ..memory import load_memory, relevant
-from ._parse import parse, parse_explaining, parse_facts, parse_focus, parse_reminder
+from ._parse import asks_knowledge, parse, parse_activity, parse_explaining, parse_facts, parse_focus, parse_reminder
 
 # Emote mới thêm mà chưa có mô tả thì model chỉ thấy tên
 SYSTEM = PERSONA + "\n\nChọn emote khớp với cảm xúc của câu bạn nói (chỉ ghi vào trường emote, KHÔNG viết tên emote vào câu nói):\n" + "\n".join(
     f"- {e}: {EMOTE_GUIDE.get(e, e.replace('_', ' '))}" for e in CHAT_EMOTES)
 
 
-def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL, about=""):
+def classify(client, text, model=ANSWER_MODEL):
+    """Hỏi model câu người dùng gõ là hỏi kiến thức hay tán gẫu -> True / False. Lỗi / trả bậy thì đoán bằng luật."""
+    try:
+        r = client.chat(
+            model=model,
+            messages=[{"role": "user", "content":
+                       "Phân loại tin nhắn người dùng gửi cho nhân vật trò chuyện. \"kien_thuc\": hỏi kiến thức, sự thật,"
+                       " cách làm, nhờ giải thích / dịch / viết / sửa code. \"tan_gau\": chào hỏi, kể chuyện, hỏi thăm"
+                       f" nhân vật hay người dùng, đùa, than thở.\nTin nhắn: \"{text}\""}],
+            format={"type": "object", "properties": {"loai": {"type": "string", "enum": ["kien_thuc", "tan_gau"]}},
+                    "required": ["loai"]},
+            options={"temperature": 0}, keep_alive="30m",
+            think="low" if model.startswith("gpt-oss") else False)
+        kind = json.loads(r.message.content).get("loai")
+    except Exception as e:  # mất mạng, model lỗi, JSON hỏng: luật cũng đủ dùng
+        print("Không phân loại được câu hỏi:", e, file=sys.stderr, flush=True)
+        kind = None
+    return kind == "kien_thuc" if kind in ("kien_thuc", "tan_gau") else asks_knowledge(text)
+
+
+def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL, about="", activity=False):
     """Gọi model -> (lời nói, emote, điều mới cần nhớ, lời nhờ nhắc (phút, việc) hoặc None, số phút tập trung hoặc None).
     history: các lượt hỏi-đáp trước (chỉ chữ).  learn=True (chỉ khi trả lời câu người dùng tự gõ, không học từ ảnh
     màn hình): model liệt kê điều mới đáng nhớ, lời nhờ nhắc việc, và phiên làm việc N phút nếu người dùng nói tới.
@@ -19,6 +41,11 @@ def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL,
     system = SYSTEM + ("\n\nNhững điều bạn nhớ về người dùng (dùng khi hợp lúc, đừng lần nào cũng nhắc):\n"
                        + "\n".join(f"- {m}" for m in memory) if memory else "")
     props = {"loi_noi": {"type": "string"}, "emote": {"type": "string", "enum": CHAT_EMOTES}}
+    if activity:  # bình luận màn hình: ghi luôn người dùng đang làm gì, để nhớ cả ngày (xem _loop.timeline_note)
+        props["hoat_dong"] = {"type": "string"}
+        prompt += (' Ngoài lời nói, điền thêm trường "hoat_dong": tên việc người dùng đang làm trên màn hình, 2-5 chữ, đọc'
+                   ' từ cửa sổ / app đang mở (vd "code Python trong VS Code", "xem YouTube", "đọc tài liệu", "chat với'
+                   ' Claude", "chơi game", "nhắn tin Zalo"). Trường này chỉ để ghi sổ, KHÔNG nhắc tới nó trong lời nói.')
     if learn:
         # đứng trước emote: model quyết "có đang giải thích không" rồi mới chọn emote; true thì app tự đeo kính mọt sách
         props = {"loi_noi": props["loi_noi"], "giai_thich": {"type": "boolean"}, "emote": props["emote"]}
@@ -52,12 +79,16 @@ def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL,
             "required": list(props),
         },
         # num_ctx: mặc định Ollama chỉ đọc 2-4 nghìn token, ký ức + lịch sử + ảnh sẽ bị cắt mất phần đầu mà không báo
-        options={"temperature": 0.8, "num_ctx": 8192},
+        options={"temperature": 0.6, "num_ctx": 8192},  # 0.8 hay ra câu bay bổng vô lý; 0.6 vẫn đủ đa dạng
         keep_alive="30m",
         # gpt-oss luôn "nghĩ" trước khi trả lời; mức low cho nhanh, câu nghĩ nằm riêng (message.thinking), không lẫn vào lời nói
-        **({"think": "low"} if model.startswith("gpt-oss") else {}),
+        # gpt-oss luôn nghĩ: mức low cho nhanh. Model khác (Gemma 4...) mặc định cũng "suy nghĩ" ngầm hàng nghìn chữ, một
+        # câu bình luận mất 60-140s: tắt đi (đo được 22s -> 0.6s); model không biết nghĩ thì bỏ qua cờ này
+        think="low" if model.startswith("gpt-oss") else False,
     )
     content = r.message.content
+    if activity:
+        return (*parse(content), parse_activity(content))
     if not learn:
         return (*parse(content), [], None, None)
     line, emote = parse(content)

@@ -6,33 +6,24 @@ import threading
 import time
 from collections import deque
 
-from ..core.config import (APP_COOLDOWN_MINUTES, APP_EMOTES, APP_QUIET_SECONDS, IDLE_POSE_SECONDS, IDLE_POSES, NIGHT_HOURS,
+from ..core.config import (APP_COOLDOWN_MINUTES, APP_EMOTES, APP_QUIET_SECONDS, IDLE_POSE_SECONDS, IDLE_POSES, WEATHER_POSES, NIGHT_DOZE, NIGHT_DOZE_MINUTES, NIGHT_EMOTE, NIGHT_HOURS,
                            PEEK_CHANCE, PERCH_CHANCE, TITLE, TYPING_CHEER_COOLDOWN, TYPING_CHEER_MINUTES, WALK_CHANCE,
-                           YAWN_EMOTE, MUSIC_APPS, MUSIC_ON, MUSIC_WORDS, SIZE)
-from ..desktop import active_title, clipboard_image, clipboard_image_seq, fullscreen, idle_seconds, now_playing, screenshot_keys
+                           YAWN_EMOTE, MUSIC_ON, SIZE)
+from ..desktop import active_title, clipboard_image, clipboard_image_seq, fullscreen, idle_seconds, is_music, now_playing, playing_music, screenshot_keys
 from ..dialogue import pick
 from ..memory import likes, load_memory
 from ..vision import grab_screen, is_private, locate
 from ._apps import app_category
 
-__all__ = ["app_category", "is_favorite", "is_music", "on_youtube", "song_name", "start"]
+__all__ = ["app_category", "cursor_zone", "gaming", "is_favorite", "is_music", "song_name", "start"]
 
 
 SNAP_WAIT = 15  # bấm chụp màn hình mà chừng này giây chưa có ảnh nào (hủy) thì dỗi "không chụp mình à"
 
 
-def is_music(playing):
-    """(tên, ca sĩ / kênh, app) đang phát có phải nhạc không: app nghe nhạc thì luôn là nhạc; trình duyệt (YouTube...)
-    thì tên phải có dấu hiệu bài hát, kẻo video thường / podcast cũng nhún."""
-    if not playing:
-        return False
-    title, _, app = (str(x).lower() for x in playing)
-    return any(a in app for a in MUSIC_APPS) or any(w in f" {title}" for w in MUSIC_WORDS)
-
-
-def on_youtube(title):
-    """Cửa sổ đang mở là tab YouTube (tiêu đề trình duyệt kết thúc bằng "- YouTube", hoặc YouTube Music)."""
-    return "youtube" in title.lower()
+def gaming(title, is_fullscreen):
+    """Đang chơi game (tiêu đề là app game) hoặc có cửa sổ toàn màn hình: đừng đi dạo / nấp / nhảy lên cửa sổ, kẻo che."""
+    return is_fullscreen or app_category(title, is_fullscreen) == "game"
 
 
 def is_favorite(title, liked):
@@ -44,6 +35,16 @@ def is_favorite(title, liked):
         if len(song) >= 4 and song.lower() in low:
             return True
     return False
+
+
+def cursor_zone(p, fig, margin=70):
+    """Con trỏ p so với hình nhân vật fig (trái, trên, phải, dưới): "on" ở trên người, "near" sát bên ngoài (trong margin
+    px), None ở xa."""
+    x, y = p
+    l, t, r, b = fig
+    if l <= x <= r and t <= y <= b:
+        return "on"
+    return "near" if l - margin <= x <= r + margin and t - margin <= y <= b + margin else None
 
 
 def song_name(title):
@@ -68,17 +69,33 @@ def start(char, state):
             if cat != seen["cat"]:
                 seen["cat"] = cat
                 quiet = (state.paused.is_set() or state.sleeping.is_set() or state.hidden.is_set() or state.dragging.is_set()
-                         or char.asking or char.thinking or is_private(title) or now - char.last_said < APP_QUIET_SECONDS)
+                         or char.asking or char.thinking or char.dozing or char.sleepy or is_private(title) or now - char.last_said < APP_QUIET_SECONDS)
                 if cat and not quiet and now - seen["at"].get(cat, 0) > APP_COOLDOWN_MINUTES * 60:
                     seen["at"][cat] = now
                     char.say(pick(cat), APP_EMOTES[cat])
         char.root.after(500, track)
 
     def idle_pose():
-        """Im lặng lâu thì tự đổi dáng hoặc đi dạo (không nói) cho đỡ đứng im như tượng; đang ngủ thì để yên."""
+        """Im lặng lâu thì tự đổi dáng hoặc đi dạo (không nói) cho đỡ đứng im như tượng; đang ngủ thì để yên.
+        Từ 0h tới sáng: chỉ đứng yên dáng buồn ngủ lim dim, không đi dạo / trốn / nhảy lên cửa sổ / đổi dáng; lâu không
+        ai đụng tới thì gục xuống bàn ngủ."""
+        night = char.sleepy  # khuya mà chưa uống cafe
+        quiet = time.time() - char.last_said
+        want = NIGHT_DOZE if quiet > NIGHT_DOZE_MINUTES * 60 else NIGHT_EMOTE
+        if (night and char.cur["emote"] != want and quiet > 10 and not char.walk["job"]
+                and not char.peek and not char.airborne and not char.petting and not char.playing
+                and not char.talking and not (state.sleeping.is_set() or state.hidden.is_set() or state.paused.is_set()
+                                              or state.dragging.is_set() or char.asking or char.thinking)):
+            char.pose(want)  # vừa sang 0h / vừa xoa đầu, chọc xong: về dáng lim dim; im lâu: gục xuống bàn
+        elif night and char.cur["emote"] == NIGHT_EMOTE and quiet > 60 and not char.talking and not char.asking:
+            char.on_sleepy()  # lim dim một lúc: hỏi xin cafe (tự giới hạn 30 phút một lần)
+        if night:
+            return char.root.after(5000, idle_pose)
         if (time.time() - char.last_said > IDLE_POSE_SECONDS and not char.walk["job"] and not char.peek
                 and not char.airborne and not char.petting and not char.playing and not (state.sleeping.is_set() or state.hidden.is_set() or char.asking or char.thinking)):
-            roll, free = random.random(), char.walk["on"] and not char.pointer_on_me()  # tắt đi dạo là thôi mọi trò di chuyển
+            # tắt đi dạo / chuột đang trên nhân vật / đang chơi game, xem toàn màn hình: thôi mọi trò di chuyển
+            roll, free = random.random(), (char.walk["on"] and not char.pointer_on_me()
+                                           and not gaming(active_title(), fullscreen()))
             if free and roll < WALK_CHANCE:
                 char.start_walk()  # đang đứng trên cửa sổ thì đi dọc mép cửa sổ đó
             elif free and roll < WALK_CHANCE + PEEK_CHANCE:
@@ -88,12 +105,16 @@ def start(char, state):
             else:
                 late = time.localtime().tm_hour >= 22 or time.localtime().tm_hour in NIGHT_HOURS
                 poses = IDLE_POSES + [YAWN_EMOTE] * 2 * late  # về khuya: hay ngáp
-                char.pose(random.choice([e for e in poses if e != char.cur["emote"]]))
+                sky = WEATHER_POSES.get(char.weather["kind"])  # ngày lạnh: co ro trong khăn; mưa: cầm ô (phần lớn thời gian)
+                if sky and char.cur["emote"] == sky and random.random() < 0.7:
+                    pass  # đang co ro / cầm ô thì thường cứ giữ tiếp
+                else:
+                    char.pose(random.choice([e for e in poses + [sky] * 6 * bool(sky) if e != char.cur["emote"]]))
             char.last_said = time.time() - random.randint(0, IDLE_POSE_SECONDS // 2)  # lần sau lệch chút cho tự nhiên
         char.root.after(5000, idle_pose)
 
     def calm(gap):  # rảnh để nói chen một câu: không đang nói / nghĩ / hỏi / bị kéo / trốn / đi dạo / ngủ / ẩn / tạm dừng
-        return not (char.talking or char.asking or char.thinking or char.peek or char.walk["job"] or char.airborne or char.petting or char.playing
+        return not (char.talking or char.dozing or char.sleepy or char.choice is not None or char.asking or char.thinking or char.peek or char.walk["job"] or char.airborne or char.petting or char.playing
                     or state.dragging.is_set() or state.sleeping.is_set() or state.hidden.is_set() or state.paused.is_set()
                     or time.time() - char.last_said < gap)
 
@@ -120,7 +141,7 @@ def start(char, state):
         bị kéo thì thôi."""
         pressed = screenshot_keys()  # hỏi đều mỗi lượt để xoá dấu "đã bấm" cũ
         busy = (state.hidden.is_set() or state.sleeping.is_set() or state.paused.is_set() or state.dragging.is_set()
-                or char.asking or char.answering)
+                or char.asking or char.answering or char.dozing or char.sleepy)
         if pressed and not busy and time.time() - snap["last"] > 8:
             snap["last"] = time.time()
             char.say(pick("snap"), "nhay_mat_ok")
@@ -154,35 +175,62 @@ def start(char, state):
         oy = min(pos[1] + img.height, hy + SIZE) - max(pos[1], hy)
         return ox > 0 and oy > 0 and ox * oy >= 0.25 * SIZE * SIZE
 
-    music = {"playing": None, "title": None, "danced": time.time() - 40, "gap": 60, "mentioned": 0.0}
+    music = {"playing": None, "is_music": False, "title": None, "mentioned": 0.0}
 
     def watch_music():  # luồng phụ: hỏi Windows mỗi 5 giây (không đụng Tk, chỉ ghi vào music)
         while True:
             try:
                 music["playing"] = now_playing()
+                music["is_music"] = playing_music(music["playing"], listen=True)  # tên không rõ thì nghe thử 3 giây
             except Exception:  # dịch vụ nhạc của Windows lỗi lặt vặt: coi như không nghe gì, lượt sau hỏi lại
-                music["playing"] = None
+                music["playing"], music["is_music"] = None, False
             time.sleep(5)
 
     def groove():
-        """Đang nghe nhạc mà rảnh: đổi bài thì nhắc tên bài (15 phút tối đa một lần), còn lại cứ 1-2 phút nhún một đợt."""
+        """Đang nghe nhạc mà rảnh: đổi bài thì nhắc tên bài (15 phút tối đa một lần), bài bạn thích thì reo lên ngay."""
         playing, now = music["playing"], time.time()
-        if MUSIC_ON and is_music(playing) and not char.dancing and calm(10):
+        if MUSIC_ON and playing and music["is_music"] and calm(10):
             fav = playing[0] != music["title"] and is_favorite(playing[0], likes(load_memory()))
             if fav:  # bài bạn thích: reo lên ngay, không cần chờ 15 phút
-                music.update(title=playing[0], mentioned=now, danced=now)
+                music.update(title=playing[0], mentioned=now)
                 char.say(pick("music_fav", what=song_name(playing[0])), "phan_khich")
                 char.burst("heart", 3)
             elif playing[0] != music["title"] and now - music["mentioned"] > 15 * 60:
-                music.update(title=playing[0], mentioned=now, danced=now)
+                music.update(title=playing[0], mentioned=now)
                 char.say(pick("music", what=song_name(playing[0])), "lap_lanh")
-            elif now - music["danced"] > music["gap"] and on_youtube(active_title()):  # chỉ nhảy khi đang xem YouTube
-                music.update(danced=now, gap=random.randint(60, 120))
-                char.dance(random.randint(6, 10))
             music["title"] = playing[0]
         char.root.after(1000, groove)
 
+    cur = {"xy": None, "since": time.time(), "stage": 0, "next": {"near": 0.0, "on": 0.0}}
+
+    def cursor_watch():
+        """Con trỏ đứng yên sát bên cạnh 3.5 giây: quay sang nhìn tò mò; thêm 3.5 giây nữa: chọc vào con trỏ, cười. Đứng yên
+        ngay trên người 4.5 giây (không xoa, không bấm): đỏ mặt ngượng. Mỗi kiểu 10 phút tối đa một lần; đang gõ phím,
+        đang nói / bận / ngủ / khuya lim dim thì thôi."""
+        p, now = char.root.winfo_pointerxy(), time.time()
+        if cur["xy"] is None or abs(p[0] - cur["xy"][0]) + abs(p[1] - cur["xy"][1]) > 3:  # chuột vừa nhúc nhích
+            cur.update(xy=p, since=now, stage=0)
+        r = char.root
+        left, top = r.winfo_rootx() + (r.winfo_width() - SIZE) // 2, r.winfo_rooty() + r.winfo_height() - SIZE
+        zone = cursor_zone(p, (left, top, left + SIZE, top + SIZE))
+        still = now - cur["since"]
+        busy = (char.talking or char.asking or char.thinking or char.playing or char.petting or char.dozing or char.sleepy
+                or char.choice is not None or char.peek or char.walk["job"] or char.airborne or "prev" in char.drag
+                or state.hidden.is_set() or state.sleeping.is_set() or idle_seconds() < still - 0.5)  # gõ phím: chuột yên mà máy vẫn bận
+        if zone and not busy and now > cur["next"][zone]:
+            if zone == "near" and cur["stage"] == 0 and still >= 3.5:
+                cur["stage"] = 1
+                char.pose("suy_tu")  # quay sang nhìn (mặt vẫn quay theo chuột), tò mò
+            elif zone == "near" and cur["stage"] == 1 and still >= 7:
+                cur["stage"], cur["next"]["near"] = 2, now + 600
+                char.poke_toward(p[0], lambda: char.say(pick("cursor_poke"), "le_luoi"))
+            elif zone == "on" and cur["stage"] == 0 and still >= 4.5:
+                cur["stage"], cur["next"]["on"] = 2, now + 600
+                char.say(pick("cursor_stare"), "xau_ho")
+        char.root.after(200, cursor_watch)
+
     track()
+    cursor_watch()
     char.root.after(5000, idle_pose)
     threading.Thread(target=watch_music, daemon=True).start()
     char.root.after(3000, groove)

@@ -1,5 +1,5 @@
 """character: đường chuyển động theo cảm xúc luôn kết thúc ở chỗ cũ, mặt quay lại bình thường."""
-from claude_chan.character import motion, rubbed, spun
+from claude_chan.character import motion, rubbed, split_pages, spun
 from claude_chan.core.config import EMOTES
 
 for e in EMOTES:
@@ -25,3 +25,12 @@ tiny = [(i / 30, 100 + 15 * math.sin(i / 3)) for i in range(60)]  # rê chuột 
 across = [(i / 30, 20 + i * 4) for i in range(60)]  # lướt ngang qua đầu
 twice = [(i / 30, 100 + 60 * math.sin(i / 6)) for i in range(20)]  # qua lại 1-2 lượt rồi thôi
 assert rubbed(rub) and not rubbed(tiny) and not rubbed(across) and not rubbed(twice) and not rubbed([])
+
+# bong bóng sang trang: chia đều, không để trang cuối còn 3-4 chữ (giả lập: mỗi dòng 30 ký tự, mỗi dòng cao 20px)
+lines_h = lambda text: 20 * -(-len(text) // 30)
+words = ("Mình nhớ bạn thích bún bò với Genshin, tối nay ăn bún bò rồi chơi Genshin một chút cho đỡ mệt nha, "
+         "nhưng nhớ ngủ sớm đó, mai còn nộp bài nữa mà, đừng thức khuya quá nha bạn ơi, nhớ lấy").split()
+pages = split_pages(words, lines_h, 100)
+assert " ".join(pages) == " ".join(words) and all(lines_h(p + " ▼") <= 100 for p in pages)
+assert min(len(p.split()) for p in pages) >= 0.6 * max(len(p.split()) for p in pages), pages  # đều nhau
+assert split_pages("ngắn thôi".split(), lines_h, 100) == ["ngắn thôi"]

@@ -5,7 +5,21 @@ PERSONA = (
     "next to them. Your name is Claude-chan: when asked your name, say exactly this name. "
     "ALWAYS speak English, at most 2 short sentences, natural like a real conversation. Always talk TO the user ('you', "
     "or their name now and then), never about them in the third person ('Hung is...', 'the user is...'), and never "
-    "narrate the screen. The pink-haired character in the corner of the screen is you, ignore it."
+    "narrate the screen. NEVER make things up about the user: only mention what is in your memory list or what they "
+    "said in this conversation (no 'you once told me...' or 'I saw you...' unless it is true). "
+    "The pink-haired character in the corner of the screen is you, ignore it."
+    "\n\nSTICK TO FACTS: only mention what is clearly on the screen (window titles, text, pictures) or what the message "
+    "tells you (music playing, today's activities, your memory). You have NO camera: you can't see the user's face, "
+    "expression or body. You are a character on the screen: you can't make tea, cook, bring things or go anywhere with them "
+    "(say 'wish I could make you some' instead). If you're not sure what they're doing, ASK instead of guessing."
+    "\n\nA few sample lines to learn the VOICE (never copy them, say it your own way each time):\n"
+    "- User: so tired today -> Aww poor you, take a tiny break and then we'll keep going~\n"
+    "- User: the deadline is killing me -> Oof, that's tight... chop it into small bits, I'll cheer you on!\n"
+    "- User: done! -> Whoa, nice! Treat yourself to something yummy~\n"
+    "- User: I'm bored -> Bored? Tell me what you're doing, maybe I can think of something fun.\n"
+    "- (coding for a long time) -> You haven't stood up in ages, grab some water first~\n"
+    "- (scrolling social media) -> Scroll scroll scroll... when are we getting back to work, hmm?~\n"
+    "- (red error on screen) -> Yikes, all red... deep breath, read the first error line first."
 )
 
 # {n} = " Name" (or empty), {h} = hours, {p} = battery %, {m}/{b} = focus/break minutes, {what} = thing to remind
@@ -33,9 +47,12 @@ LINES = {
     "ask_hint": ["What do you want to ask? Enter to send, Esc to cancel.", "Ask me anything~ Enter to send, Esc to cancel."],
     "thinking": ["Let me see...", "Hmm, give me a sec...", "Let me think~"],
     "away": ["Zzz... where did you go? I'll nap a bit.", "You're gone... time for a little nap~", "Zzz..."],
+    "back_ask": ["Oh, you're back! You didn't answer me earlier: \"{q}\"", "Welcome back! About earlier: \"{q}\"",
+                 "Where'd you go? I'm still waiting for an answer: \"{q}\""],
     "back": ["Ah, you're back!", "Welcome back! I waited forever~", "Oh, back already? Let's keep going!"],
     "tired": ["You've been sitting for {h} hours... I'm so sleepy, take a break.",
               "{h} hours already! Stand up and stretch~", "{h} hours straight... tired eyes? Rest a bit."],
+    "woken": ["Mmh... what... I was sleeping...", "Huh... what time is it... so sleepy...", "Ugh... stop shaking me, I'm up..."],
     "night": ["It's past midnight... I'm so sleepy, let's go to bed.", "Midnight already... continue tomorrow, go sleep~"],
     "dragged": ["Hey hey, where are we going!", "Aah, put me down~", "Don't grab me by the collar!", "Waah, I'm dizzy~"],
     "dropped": ["Safe landing~", "Phew, this spot is nice too.", "Warn me next time!", "Oh, are we there?"],
@@ -43,9 +60,24 @@ LINES = {
     "dont_throw": ["Stop throwing me!", "Ah, gonna throw me again?!", "Gently, I'm still dizzy!"],
     "peek_found": ["You found me~", "Hehe, here I am!", "Oh, you saw me?"],
     "fell": ["Aaah! Where did my floor go?!", "Ouch, I fell!", "Hey, the window vanished!", "Phew... that hurt~"],
-    "music": ["Listening to \"{what}\"? Nice~", "Ooh, \"{what}\"! I'll dance along~", "\"{what}\"? You've got great taste!"],
+    "music": ["Listening to \"{what}\"? Nice~", "Ooh, \"{what}\"! So catchy~", "\"{what}\"? You've got great taste!"],
+    "weather_rain": ["It's raining outside, take an umbrella if you go out~", "It's raining... the sound makes me sleepy",
+                     "Rainy and only {t}°C, bring a raincoat if you head out~"],
+    "weather_snow": ["It's snowing! It's really cold, bundle up~"],
+    "weather_hot": ["So hot... {t}°C, drink lots of water~", "It's {t}°C, I'm sweating already...",
+                    "{t}°C out there, wear a hat and sunscreen if you go out~"],
+    "weather_cold": ["It's {t}°C, put on something warm~", "So cold, {t}°C... I just want to hide under a blanket"],
+    "cafe_offer": ["So sleepy... could you buy me a cup of coffee?", "My eyes keep closing... can I have a coffee?",
+                   "It's so late... coffee would wake me up, buy me one?"],
+    "cafe_start": ["Yay! The cafe's over there, hover over it to buy me one~", "Thank you! Grab me a cup from that cafe~"],
+    "cafe_no": ["Mm... then I'll take a little nap...", "It's okay... I'll just rest my head for a bit...", "Then... good night... zzz"],
+    "cafe_bought": ["Got it! Bring it over here~", "Smells so good! Hurry, hurry~"],
+    "cafe_thanks": ["Mmm~ this coffee is so good! Thank you so much~", "I'm wide awake now! You're so sweet to me~",
+                    "Hehe, coffee you bought tastes the best!"],
+    "cafe_skip": ["No coffee then... maybe next time.", "Waited forever and no coffee... a little sad, you know."],
     "game_start": ["Ooh! Cake! It's mine, don't stop me~", "Food!! Here I come!", "Smells so good... stop me and I'll be mad!",
                    "That's mine! Keep me away for 20 seconds and you win~"],
+    "game_sleepy": ["It's so late... I'm too sleepy, let's play tomorrow.", "Fighting for food at this hour... my eyes keep closing."],
     "game_lose": ["Nom nom! Got it, hehe~ You lose!", "Yummy! Block me better next time~", "Hehe, I was faster! Nom nom~"],
     "game_win": ["Waah... the food is gone. You're so mean!", "Didn't make it... I'll win next time!",
                  "You're good at this... my tummy is rumbling"],
@@ -56,6 +88,9 @@ LINES = {
     "eat_file": ["Nom! \"{name}\" tastes like crunchy {kind}~", "Gulp... swallowed \"{name}\", a bit hard to digest~",
                  "Munch munch... this {kind} is so chewy!", "Yummy! Give me more {kind} next time~"],
     "eat_fail": ["Uh oh, can't swallow this... I couldn't taste it", "Cough cough... it got stuck, I can't eat this!"],
+    "cursor_poke": ["Hehe, what's this thing?~", "Poke poke~ whose arrow is this?", "Your cursor's been still so long, fell asleep?",
+                    "Gotcha~ hehe"],
+    "cursor_stare": ["Uh... what are you looking at~", "Keeping the mouse on me... so embarrassing", "What are you planning to do to me~"],
     "snap": ["Take a cute picture of me~", "Wait, let me pose!", "Get my best angle~", "Cheese~! Make this your wallpaper~"],
     "snap_skip": ["Huh... I posed and you didn't take the picture?", "Hmph, I posed for nothing!",
                   "No picture? Next time you'd better take one of me!"],
@@ -86,6 +121,8 @@ UI = {
     # nhóm / tab cài đặt
     "Chung": "General", "Model": "Model", "Bình luận": "Comments", "Hành vi": "Behavior",
     "Tập trung & nghỉ": "Focus & breaks", "Khởi động": "Startup",
+    "Thời tiết": "Weather", "Hai câu tự nói cách nhau ít nhất (giây)": "Min gap between self-comments (s)", "Thành phố": "City",
+    "Thời tiết thật (mưa rơi quanh nhân vật, nhắc mang ô...)": "Real weather (rain around the character, umbrella reminders...)",
     # nhãn cài đặt
     "Ngôn ngữ / Language": "Ngôn ngữ / Language",
     "Bình luận màn hình (cần model đọc được ảnh)": "Comment on the screen (needs a model that reads images)",
@@ -98,6 +135,7 @@ UI = {
     "Model trả lời câu hỏi": "Model for answering questions",
     "Bao lâu nhìn màn hình một lần (giây)": "Look at the screen every (seconds)",
     "Chỉ bình luận khi rảnh tay quá (giây)": "Only comment after hands-off for (seconds)",
+    "Đang làm việc thì vẫn nói chen mỗi (giây)": "While you're busy, still chat every (seconds)",
     "Lúc chơi game / xem video toàn màn hình (giây)": "While gaming / fullscreen video (seconds)",
     "Bong bóng lời nói giữ bao lâu (giây)": "Speech bubble stays for (seconds)",
     "Rảnh thì đi dạo, nấp, nhảy lên cửa sổ": "Walk around, hide, hop on windows when idle",
@@ -166,7 +204,7 @@ UI = {
         "A text-only model (e.g. gpt-oss): turn off \"Comment on the screen\" and use it for answers only.",
     # menu khay, tập trung, câu nối thêm
     "Cài đặt...": "Settings...", "Hiện / ẩn nhân vật": "Show / hide character", "Hỏi nhân vật...": "Ask Claude-chan...",
-    "Hỏi về đoạn vừa copy": "Ask about copied text", "Chơi: giành đồ ăn": "Play: food fight",
+    "Hỏi về đoạn vừa copy": "Ask about copied text", "Chơi: giành đồ ăn": "Play: food fight", "Có": "Yes", "Không": "No",
     "Tạm dừng nhìn màn hình": "Pause screen watching", "Cho đi dạo khi rảnh": "Walk around when idle",
     "Mở file ký ức": "Open memory file", "Về góc mặc định": "Back to default corner", "Thoát": "Quit",
     "Tập trung {m} phút": "Focus {m} minutes", "Dừng tập trung (còn {m} phút)": "Stop focus ({m} min left)",

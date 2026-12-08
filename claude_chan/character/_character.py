@@ -4,15 +4,16 @@ import ctypes
 import math
 import random
 import time
+import threading
 import tkinter as tk
 
-from ..core.config import BLINK, BUBBLE_SECONDS, DROWSY, PUFF_EMOTE, DIZZY_EMOTE, DRAG_EMOTE, EMOTES, FACING, KEY, POS_FILE, SIZE, THINK_EMOTE, TITLE, WALK
+from ..core.config import RAIN_EMOTE, WEATHER_POSES, COLD_EMOTE, COLD_FADE, COLD_FRAMES, NIGHT_DOZE, NIGHT_DOZE_MINUTES, NIGHT_EMOTE, NIGHT_HOURS, BLINK, BUBBLE_SECONDS, CRAWL_EMOTE, DROWSY_LIDS, PHONE_EMOTE, PHONE_FRAMES, PUFF_EMOTE, DIZZY_EMOTE, DRAG_EMOTE, EMOTES, FACING, KEY, POS_FILE, SIZE, THINK_EMOTE, TITLE, WALK, tr
 from ..desktop import window_rect, windows
 from ..dialogue import pick
-from ._art import (BREATH, SWING_MAX, SWING_STEP, dot_frames, emote_frames, glyph_frames, hand_images, overlay, peek_frame,
-                   squash_frame,
+from ._art import (CRAWL_RATE, crawl_frames, BREATH, SWING_MAX, SWING_STEP, dot_frames, typing_frames, emote_frames, glyph_frames, hand_images, overlay, peek_frame,
+                   squash_frame, _base,
                    swing_frames)
-from ._motion import RUB_WINDOW, SPIN_WINDOW, motion, rubbed, spun
+from ._motion import RUB_WINDOW, SPIN_WINDOW, motion, rubbed, split_pages, spun
 
 W, H = 340, SIZE + 170  # 170px phía trên đủ cho bong bóng 4 dòng
 # Nền bong bóng / ô hỏi là màu khoá: đè lên chỗ nào là "đục" mất tóc chỗ đó thành một đường cắt ngang. Nên bong bóng
@@ -33,7 +34,20 @@ THROW_FRICTION, THROW_BOUNCE = 2.6, 0.6  # bay chậm dần (càng lớn càng m
 # nhún (ngang, dọc) từng khung 40ms: đáp / va rìa trên-dưới thì bẹp xuống rồi bật lại, va rìa trái-phải thì ép ngang
 BUMPS = {"land": [(1.16, 0.82), (1.1, 0.9), (0.96, 1.05), (1.02, 0.99), (1.0, 1.0)],
          "side": [(0.86, 1.08), (0.93, 1.04), (1.0, 1.0)]}
+# thêm khung giữa hai khung (20ms một khung, ~50 khung/giây thay vì 25): bẹp / bật lại mượt hơn
+BUMPS = {k: [(round(a[0] + (b[0] - a[0]) * t, 2), round(a[1] + (b[1] - a[1]) * t, 2))
+             for a, b in zip([(1.0, 1.0)] + v[:-1], v) for t in (0.5, 1.0)][1:] for k, v in BUMPS.items()}
 DIZZY_PATH = [(round(8 * math.sin(i * 0.33) * (1 - i / 150)), 0, 0) for i in range(150)] + [(0, 0, 0)]  # lảo đảo ~2.4s
+FX_H = SIZE + 25  # vùng hạt mưa / tuyết: quanh người, trên đầu một chút (không rơi qua bong bóng chữ)
+
+
+def under_umbrella(x, y):
+    """Điểm (x, y) trong vùng hiệu ứng thời tiết (rộng W, cao FX_H) có nằm dưới mặt ô của dáng cầm ô không. Mặt ô trong
+    ảnh là vòm: đỉnh ở giữa sát mép trên hình, hai mép ô thấp dần tới ~1/4 chiều cao hình, phủ gần hết bề ngang."""
+    fx, fy = (x - (W - SIZE) / 2) / SIZE, (y - (FX_H - SIZE)) / SIZE  # toạ độ theo hình nhân vật (0-1)
+    return 0.02 < fx < 0.98 and fy > 0.03 + 0.21 * ((fx - 0.5) / 0.48) ** 2
+
+
 ENTRY_Y = H - SIZE - BREATH  # đáy ô hỏi: sát trên đầu lúc đứng yên (lúc nhảy tóc chui dưới ô một chút, ô không đục)
 ABOVE_ENTRY = ENTRY_Y - 34  # đáy bong bóng khi ô hỏi đang mở: nằm trên ô hỏi
 
@@ -63,6 +77,17 @@ class Character:
         root.geometry(f"{W}x{H}+{x}+{y}")
 
         self.pics, self.glyphs, (self.dots, self.dots_left) = emote_frames(), glyph_frames(), dot_frames()
+        self.puff_pool = []  # cửa sổ ký hiệu bay đã xong, chờ dùng lại
+        self.pending_question = None  # (câu, lúc) câu Claude-chan tự hỏi mà người dùng chưa đáp: quay lại máy thì hỏi lại
+        self.replying_to = None  # ô hỏi đang mở để trả lời câu này (bấm bong bóng): gửi kèm cho model hiểu mạch
+        self.reply_line = None  # câu hỏi Claude-chan vừa tự nói (chuyện phiếm...): bấm bong bóng là mở ô trả lời
+        self.choice = None  # đang hỏi có / không: (hàm khi bấm Có, hàm khi bấm Không)
+        self.bubble_extra = 0  # chừa thêm chỗ dưới chữ trong bong bóng (cho hai nút Có / Không)
+        self.awake_until = 0.0  # uống cafe xong: tỉnh táo tới lúc này dù đang khuya
+        self.doze_next = False  # nói xong câu này thì gục xuống bàn ngủ luôn (vừa từ chối mua cafe)
+        self.on_sleepy = lambda: None  # khuya, đang lim dim: app gán hàm mời mua cafe
+        self.wake = {"n": 0, "need": 0, "at": 0.0}
+        self.weather = {"kind": None, "canvas": None, "job": None, "drops": [], "next": 0.0}  # hiệu ứng thời tiết  # đang gục ngủ: đã bị bấm mấy lần, cần mấy lần mới dậy, lần bấm cuối
         self.dot_n = 0  # khung ba chấm đang hiện
         self.swing_pics = swing_frames(DRAG_EMOTE)  # bị xách cổ áo: lắc qua lắc lại theo tay kéo
         self.swing = {"a": 0.0, "v": 0.0, "x": None, "vx": 0.0, "t": None}  # góc (độ), tốc độ góc, x cửa sổ / tốc độ khung trước
@@ -82,11 +107,14 @@ class Character:
         # số câu hỏi đang chờ model trả lời (model to có khi nghĩ 20-50 giây): trong lúc đó giữ dáng suy nghĩ + bong bóng,
         # không tự đổi dáng, đi dạo, phản ứng app hay nhắc nhở, kẻo trông như quên mất là đang nghĩ
         self.waiting, self.think_line, self.head_dots = 0, "", None
+        self.chatty, self.typing_imgs = False, typing_frames()  # chatty: đang chờ trả lời câu tán gẫu (bong bóng đang gõ)
+        self.steam = 0  # khung thở ra khói đang hiện (dáng bị lạnh)
         self.last_said = time.time()
         self.drag, self.pat = {}, {"xs": [], "last": 0.0, "xy": None}
         self.squash_img = self.bump_job = None  # ảnh bẹp / giãn đang hiện (nhún khi đáp, va rìa)
         self.dizzy_until = 0.0  # chóng mặt sau khi bị quăng: tới lúc này nhấc lên thì kêu đừng quăng
-        self.dance_until = 0.0  # đang nhún theo nhạc tới lúc này
+        self.tap, self.taps = 0, []  # bấm điện thoại: khung ngón tay đang hiện và các nhịp gõ còn lại
+        self.lid, self.doze = 0, []  # mí mắt gà gật (0 = mở, rồi từng ảnh trong DROWSY_LIDS) và các nhịp mí còn lại
         self.playing = False  # đang chơi mini game: đừng tự đi dạo / núp / đổi dáng
         self.hand, self.hand_imgs, self.pet_job = None, hand_images(), None  # bàn tay xoa đầu (cửa sổ riêng), 4 dáng tay
         self.blinking = False  # đang nhắm mắt trong một cái chớp
@@ -103,7 +131,7 @@ class Character:
         f.bind("<ButtonPress-1>", self._press)
         f.bind("<B1-Motion>", self._move)
         f.bind("<ButtonRelease-1>", self._release)
-        f.bind("<Double-Button-1>", lambda _: self.open_ask())
+        f.bind("<Double-Button-1>", lambda _: None if self.dozing else self.open_ask())
         f.bind("<Motion>", self._stroke)  # chỉ nhận khi KHÔNG giữ chuột; giữ chuột trái kéo thì <B1-Motion> lo
         f.bind("<Button-3>", lambda _: self.show_hide())  # chuột phải: ẩn xuống khay; thoát hẳn thì dùng menu khay
 
@@ -132,8 +160,22 @@ class Character:
         """Bắt đầu thở, chớp mắt, quay theo chuột, giành lại trên cùng."""
         self._breathe()
         self._blink()
+        self._tap()
+        self.root.after(5000, self._shiver)
+        self._steam()
+        self._tremble()
         self._follow_mouse()
         self.root.after(1000, self._stay_on_top)
+        self.root.after(1500, self._warm_up)
+
+    def _warm_up(self, n=0):
+        """Lúc rảnh sau khi mở app: dựng sẵn vài cửa sổ ký hiệu bay, và đọc sẵn ảnh gốc mọi emote ở luồng phụ (lần đầu
+        đọc PNG 1254px mất ~70ms: đáp xuống với mặt chưa dùng lần nào thì khựng)."""
+        if n == 0:
+            threading.Thread(target=lambda: [_base(e) for e in EMOTES], daemon=True).start()
+        if n < 4:
+            self.puff_pool.append(overlay(self.root))
+            self.root.after(300, self._warm_up, n + 1)
 
     # ---- vẽ ----
     def _render(self):
@@ -147,7 +189,10 @@ class Character:
             shown = SWING_MAX * math.tanh(self.swing["a"] / SWING_MAX)  # gần giới hạn thì chậm dần, khỏi khựng cứng
             img = self.swing_pics[round(shown / SWING_STEP) * SWING_STEP]
         else:
-            emote = BLINK[c["emote"]] if self.blinking and c["emote"] in BLINK else c["emote"]
+            emote = (DROWSY_LIDS[c["emote"]][self.lid - 1] if self.lid and c["emote"] in DROWSY_LIDS
+                     else PHONE_FRAMES[self.tap] if c["emote"] == PHONE_EMOTE
+                     else COLD_FRAMES[self.steam] if c["emote"] == COLD_EMOTE
+                     else BLINK[c["emote"]] if self.blinking and c["emote"] in BLINK else c["emote"])
             img = self.pics[emote, c["mouse_flip"] != c["turn"]][c["k"]]
         if self.face.cget("image") != str(img):
             self.face.config(image=img)
@@ -166,7 +211,10 @@ class Character:
 
     def _face_for(self, emote):
         """Đang được xoa đầu thì giữ nguyên mặt phê (trừ lúc bị nhấc lên kéo đi): lời nhắc, bình luận, nói xong về
-        mặt thường... đều không được đổi hình giữa chừng; câu nói vẫn hiện bình thường."""
+        mặt thường... đều không được đổi hình giữa chừng; câu nói vẫn hiện bình thường.
+        Khuya chưa uống cafe (sleepy): làm gì, nói gì, bị kéo / xoa / chọc cũng chỉ lim dim (gục ngủ thì giữ gục)."""
+        if self.sleepy and emote not in (NIGHT_EMOTE, NIGHT_DOZE):
+            return NIGHT_EMOTE
         return PUFF_EMOTE if self.petting and "prev" not in self.drag else emote
 
     def pose(self, emote):
@@ -188,17 +236,39 @@ class Character:
         self._render()
         self.root.after(50, self._breathe)
 
+    def _tap(self):
+        """Đang ngồi bấm điện thoại: ngón tay gõ lia lịa 2-6 cái rồi ngừng đọc 1-4 giây, cứ thế lặp."""
+        if self.cur["emote"] != PHONE_EMOTE:
+            self.tap, self.taps = 0, []
+            return self.root.after(300, self._tap)
+        if not self.taps:
+            tap = lambda: [(1, 60), (2, random.randint(100, 150)), (1, 60), (0, random.randint(90, 170))]  # ngón hạ, chạm, nhấc
+            self.taps = [step for _ in range(random.randint(2, 6)) for step in tap()]
+            self.taps.append((0, random.randint(1000, 4000)))
+        self.tap, ms = self.taps.pop(0)
+        self._render()
+        self.root.after(ms, self._tap)
+
     def _blink(self, step=0):
         """Chớp mắt ngẫu nhiên mỗi 2.5-6 giây (chỉ emote có ảnh nhắm mắt trong BLINK): nhắm ~0.12s rồi mở;
-        thỉnh thoảng chớp đôi. Emote buồn ngủ (DROWSY) thì díp mắt: nhắm lâu, lờ đờ mở ra một lúc, lại díp."""
-        if step == 0 and self.cur["emote"] in DROWSY:
-            self.blinking = True
+        thỉnh thoảng chớp đôi. Emote buồn ngủ (DROWSY_LIDS) thì thỉnh thoảng gà gật: mí hạ từ từ xuống lim dim, hé lên,
+        lại sụp từ từ tới nhắm hẳn (chữ z bay lên) rồi mở ra; giữa hai lần mở mắt lờ đờ 9-16s."""
+        if self.cur["emote"] in DROWSY_LIDS and step in (0, "doze"):
+            shut = len(DROWSY_LIDS[self.cur["emote"]])  # nấc nhắm hẳn; nấc ngay trước là lim dim
+            if not self.doze:
+                def ramp(a, b, ms):  # mí đi từng nấc từ a tới b, mỗi nấc ms
+                    s = 1 if b > a else -1
+                    return [(i, ms) for i in range(a + s, b + s, s)]
+                self.doze = [(0, random.randint(9000, 16000)), *ramp(0, shut - 1, 220), (shut - 1, random.randint(400, 800)),
+                             *ramp(shut - 1, 1, 110), (1, 350), *ramp(1, shut, 240),
+                             (shut, random.randint(1100, 1700)), *ramp(shut, 0, 90)]
+            lid, ms = self.doze.pop(0)
+            if lid == shut > self.lid and not self.state.hidden.is_set() and "prev" not in self.drag:  # díp hẳn: z bay lên
+                self.burst("z", random.choice((1, 1, 2)))
+            self.lid = lid
             self._render()
-            return self.root.after(random.randint(900, 1400), self._blink, "drowsy")
-        if step == "drowsy":
-            self.blinking = False
-            self._render()
-            return self.root.after(random.randint(1200, 2000), self._blink)
+            return self.root.after(ms, self._blink, "doze")
+        self.lid, self.doze = 0, []
         if step == 0:
             if self.cur["emote"] in BLINK:
                 self.blinking = True
@@ -227,14 +297,19 @@ class Character:
         self.root.after(2000, self._stay_on_top)
 
     # ---- nói ----
-    def say(self, line, emote, answer=False):
-        """answer=True: câu trả lời / lời giải thích cho câu người dùng hỏi, lúc đang hiện thì bấm đơn không tạm dừng."""
+    def say(self, line, emote, answer=False, extra=0, force=False):
+        """answer=True: câu trả lời / lời giải thích cho câu người dùng hỏi, lúc đang hiện thì bấm đơn không tạm dừng.
+        extra: chừa thêm chừng này px dưới chữ (ask_choice vẽ nút vào đó).
+        Đang gục ngủ thì im (tạm dừng, cổ vũ, nhắc nghỉ... đều bỏ), trừ câu trả lời và force (bị lay dậy, nhắc việc)."""
+        if self.dozing and not (answer or force):
+            return
+        self.choice, self.bubble_extra = None, extra  # câu mới đè lên câu hỏi có / không đang chờ: coi như bỏ
+        self.reply_line = None
         if self.peek:  # đang núp mà có chuyện để nói: ra chỗ cũ, kẻo bong bóng khuất nửa ngoài màn hình
             self.root.geometry("+{}+{}".format(*self.peek["home"]))
             self.peek = None
         self.stop_walk()  # đang đi dạo mà có chuyện để nói thì đứng lại nói
         self.last_said = time.time()
-        self.dance_until = 0.0  # đang nhún theo nhạc mà có chuyện để nói: thôi nhún, nói đã
         self.explaining = answer
         self.cur["emote"] = emote = self._face_for(emote)
         self._look()  # emote mới có thể nghiêng phía khác: tính lại hướng lật ngay, khỏi chớp sai 1 khung
@@ -247,13 +322,164 @@ class Character:
         elif emote == "gian_doi":  # dỗi: dấu giận 💢 bốc lên hai bên đầu
             self.burst("anger", 4)
 
+    def ask_choice(self, line, emote, on_yes, on_no, seconds=25):
+        """Hỏi có / không: câu trong bong bóng kèm hai nút Có / Không, bấm nút nào thì gọi hàm đó. Không bấm trong
+        `seconds` giây thì cất bong bóng, coi như Không nhưng im lặng (on_no(quiet=True))."""
+        self.say(line, emote, extra=36)
+        self.choice = (on_yes, on_no)
+        choice = self.choice
+
+        def buttons():
+            if self.choice is not choice:  # có câu khác chen vào trước khi gõ xong
+                return
+            c = self.bubble
+            y = c.bbox("text")[3] + 10
+            width = int(c.cget("width")) - 8
+            for i, (label, yes) in enumerate(((tr("Có"), True), (tr("Không"), False))):
+                x = width / 2 + (-48 if i == 0 else 48)
+                tag = "yes" if yes else "no"
+                c.create_rectangle(x - 40, y, x + 40, y + 24, fill="#f08aa0" if yes else "#fff8fb", outline="#f08aa0",
+                                   width=2, tags=("btn", tag))
+                c.create_text(x, y + 12, text=label, font=("Segoe UI", 10, "bold"), fill="white" if yes else "#5b3442",
+                              tags=("btn", tag))
+                c.tag_bind(tag, "<Button-1>", lambda _, yes=yes: self._choose(yes))
+            c.tag_bind("btn", "<Enter>", lambda _: c.config(cursor="hand2"))
+            c.tag_bind("btn", "<Leave>", lambda _: c.config(cursor=""))
+            self.hide_job = self.root.after(seconds * 1000, lambda: self._choose(False, quiet=True))
+        self.on_typed = buttons
+
+    def _choose(self, yes, quiet=False):
+        if self.choice is None:
+            return
+        on_yes, on_no = self.choice
+        self.choice = None
+        if self.hide_job:
+            self.root.after_cancel(self.hide_job)
+            self.hide_job = None
+        self.bubble.delete("btn")
+        self.bubble.config(cursor="")
+        if yes:
+            on_yes()
+        else:
+            on_no(quiet)
+        if quiet:  # hết giờ không ai bấm: cất bong bóng
+            self._done_talking()
+
+    def set_weather(self, kind):
+        """Thời tiết thật (wellbeing báo): "rain" / "snow" thì hạt mưa / tuyết rơi quanh người, "cold" thì vài bông tuyết
+        lác đác (hơi thở ra khói nằm sẵn trong các khung dáng bị lạnh, xem _steam), "hot" thì thỉnh thoảng giọt mồ hôi lăn bên đầu, khác thì tắt. Vẽ trên một Canvas
+        trong cửa sổ trong suốt riêng, chuột bấm xuyên qua."""
+        w = self.weather
+        if kind == w["kind"]:
+            return
+        w["kind"] = kind
+        if w["job"]:
+            self.root.after_cancel(w["job"])
+        if w["canvas"]:
+            w["canvas"].winfo_toplevel().destroy()
+        w.update(canvas=None, job=None, drops=[], next=0.0)
+        if kind not in ("rain", "snow", "cold", "hot"):
+            return
+        cv = overlay(self.root, lambda win: tk.Canvas(win, width=W, height=FX_H, bg=KEY, highlightthickness=0))
+        w["canvas"] = cv
+        for _ in range({"rain": 40, "snow": 26, "cold": 7}.get(kind, 0)):
+            x, y = random.uniform(0, W + 40), random.uniform(-FX_H, FX_H)
+            if kind == "rain":
+                item = cv.create_line(x, y, x - 3, y + 11, fill="#6fa8e8", width=2)
+                w["drops"].append(["rain", item, x, y, random.uniform(330, 450), 0.0])
+            else:  # tuyết; ngày lạnh thì thưa và rơi chậm hơn, chỉ cho cảm giác lạnh
+                r = random.choice((2, 3, 3, 4))
+                item = cv.create_oval(x - r, y - r, x + r, y + r, fill="white", outline="#8fb0d6")
+                w["drops"].append(["flake", item, x, y, random.uniform(28, 55) * (0.5 if kind == "cold" else 1),
+                                   random.uniform(0, 6.3)])
+        w["t"] = time.perf_counter()
+        self._weather_tick()
+
+    def _weather_tick(self):
+        w, cv = self.weather, self.weather["canvas"]
+        now = time.perf_counter()
+        dt, w["t"] = min(0.1, now - w["t"]), now
+        win = cv.winfo_toplevel()
+        if self.state.hidden.is_set() or self.peek:  # ẩn / đang trốn ở rìa: cất mưa đi
+            win.withdraw()
+            w["job"] = self.root.after(500, self._weather_tick)
+            return
+        keep = []
+        umbrella = self.cur["emote"] == RAIN_EMOTE and not self.hop and "prev" not in self.drag  # đang cầm ô đứng yên
+        for d in w["drops"]:
+            kind, item, x, y, v, ph = d
+            if kind == "rain":
+                y += v * dt
+                x -= v * dt * 0.25  # mưa xiên nhẹ
+                if y > FX_H or (umbrella and under_umbrella(x - 3, y + 11)):  # chạm mặt ô: tan, rơi lại từ trên
+                    x, y = random.uniform(0, W + 60), random.uniform(-40, -5)
+                cv.coords(item, x, y, x - 3, y + 11)
+            elif kind == "flake":
+                y += v * dt
+                ph += dt * 1.8
+                if y > FX_H:
+                    x, y = random.uniform(0, W), random.uniform(-20, -5)
+                r = (cv.coords(item)[2] - cv.coords(item)[0]) / 2
+                sx = x + 6 * math.sin(ph)  # tuyết bay lả lướt
+                cv.coords(item, sx - r, y - r, sx + r, y + r)
+            elif kind == "sweat":  # giọt mồ hôi: lăn xuống 25px rồi biến mất
+                ph += dt
+                if ph > 1.1:
+                    cv.delete(item)
+                    continue
+                cv.move(item, 0, 22 * dt)
+            d[2:] = x, y, v, ph
+            keep.append(d)
+        w["drops"] = keep
+        if w["kind"] == "hot" and now > w["next"]:  # 3-7 giây một giọt mồ hôi, bên trái hoặc phải trán
+            w["next"] = now + random.uniform(3, 7)
+            x, y = W // 2 + random.choice((-1, 1)) * random.randint(55, 75), FX_H - SIZE + random.randint(70, 95)
+            item = cv.create_polygon(x, y - 7, x + 5, y + 2, x + 3, y + 6, x - 3, y + 6, x - 5, y + 2, smooth=True,
+                                     fill="#9fd4ff", outline="#5f9fd6")
+            w["drops"].append(["sweat", item, x, y, 0.0, 0.0])
+        win.geometry(f"+{self.root.winfo_x()}+{self.root.winfo_y() + H - FX_H}")
+        if win.state() == "withdrawn":
+            win.deiconify()
+        win.lift()
+        w["job"] = self.root.after(33, self._weather_tick)
+
+    def sleepy_face(self, emote):
+        """Khuya, đang lim dim (chưa uống cafe, chưa gục): câu tự nói giữ mặt buồn ngủ thay cho emote khác."""
+        return NIGHT_EMOTE if self.sleepy and not self.dozing else emote
+
+    @property
+    def sleepy(self):  # khuya (0h - 5h) mà chưa được uống cafe cho tỉnh
+        return time.localtime().tm_hour in NIGHT_HOURS and time.time() > self.awake_until
+
     def start_thinking(self, key, emote=THINK_EMOTE):
-        """Gửi câu hỏi xong: dáng dang_nghi (hoặc emote) + câu chờ, ba chấm chạy cho tới khi có câu trả lời (answered)."""
+        """Gửi câu hỏi xong: dáng dang_nghi (hoặc emote) + câu chờ, ba chấm chạy cho tới khi có câu trả lời (answered).
+        key None (tán gẫu): cầm điện thoại bấm bấm như đang nhắn lại, kèm bong bóng "đang gõ" kiểu Messenger trên đầu."""
         self.waiting += 1
-        self.think_line = pick(key).rstrip(".~ ")
-        self.say(self.think_line + "...", emote)
+        emote = self.sleepy_face(emote)  # khuya lim dim: nghĩ cũng lim dim
+        self.chatty = key is None
+        if self.chatty:
+            self.think_line = ""
+            self.last_said = time.time()
+            if self.hide_job:  # câu cũ đang hiện thì cất đi, nhường chỗ cho bong bóng đang gõ
+                self.root.after_cancel(self.hide_job)
+                self.hide_job = None
+            if self.typing:
+                self.root.after_cancel(self.typing)
+                self.typing = None
+            self.bubble.place_forget()
+            self.pose(self.sleepy_face(PHONE_EMOTE))
+        else:
+            self.think_line = pick(key).rstrip(".~ ")
+            self.say(self.think_line + "...", emote)
         if self.waiting == 1:
-            self.root.after(400, self._think_dots)
+            self.root.after(120 if self.chatty else 400, self._think_dots)
+
+    def think_harder(self):
+        """Đang hiện bong bóng "đang gõ" mà hoá ra là câu hỏi kiến thức: chuyển sang dáng nghĩ + "Để mình xem nào..."."""
+        if self.waiting and self.chatty:
+            self.chatty = False
+            self.think_line = pick("thinking").rstrip(".~ ")
+            self.say(self.think_line + "...", self.sleepy_face(THINK_EMOTE))
 
     def chew(self, i=0):
         """Được cho "ăn" file: ực một cái bẹp mạnh, rồi nhai nhóp nhép (bẹp nhẹ mỗi 0.28s) tới khi nếm xong (answered)."""
@@ -272,11 +498,12 @@ class Character:
             if self.head_dots:
                 self.head_dots.winfo_toplevel().destroy()
                 self.head_dots = None
+            self.chatty = False
             return
         root, b = self.root, self.bubble
         self.head_dots = self.head_dots or overlay(root)
         win = self.head_dots.winfo_toplevel()
-        self.dot_n = n % 4
+        self.dot_n = n % (len(self.typing_imgs) if self.chatty else 4)
         self._place_dots()
         if self.state.hidden.is_set():
             win.withdraw()
@@ -284,9 +511,11 @@ class Character:
             win.update_idletasks()
             win.deiconify()
             win.lift()
+        if self.chatty:  # bong bóng đang gõ: chỉ nảy ba chấm, khỏi đụng bong bóng chữ
+            return root.after(120, self._think_dots, n + 1)
         item = next((i for i in b.find_all() if b.type(i) == "text"), None)
         # chỉ đổi đúng câu chờ đã gõ xong (câu khác chen vào, vd báo pin yếu, thì để nguyên)
-        if item and self.typing is None and b.itemcget(item, "text").startswith(self.think_line):
+        if item and self.typing is None and b.itemcget(item, "text").rstrip(".") == self.think_line:
             b.itemconfig(item, text=self.think_line + "." * (n % 3 + 1))
         root.after(400, self._think_dots, n + 1)
 
@@ -296,9 +525,12 @@ class Character:
                 x, y = self.root.winfo_x(), self.root.winfo_y()
             # emote đang lật thì dấu "?" sang trái: ba chấm sang trái theo, chấm đầu vẫn sát đầu
             left = self.cur["mouse_flip"] != self.cur["turn"]
-            img = (self.dots_left if left else self.dots)[self.dot_n]
+            img = (self.typing_imgs if self.chatty else self.dots_left if left else self.dots)[self.dot_n]
             if self.head_dots.cget("image") != str(img):
                 self.head_dots.config(image=img)
+            if self.chatty:  # bong bóng đang gõ: giữa, ngay chỗ bong bóng chữ sẽ hiện
+                bottom = ABOVE_ENTRY if self.asking else REST_Y
+                return self.head_dots.winfo_toplevel().geometry(f"+{x + (W - img.width()) // 2}+{y + bottom - img.height()}")
             self.head_dots.winfo_toplevel().geometry(f"+{x + W // 2 + (-162 if left else 102)}+{y + H - SIZE + 78}")
 
     # ---- bong bóng ----
@@ -319,8 +551,10 @@ class Character:
             self.root.after_cancel(self.typing)
         c.delete("all")
         text = c.create_text(pad + 2, pad, text=line, anchor="nw", width=W - 2 * pad - 10,
-                             font=("Segoe UI", 11), fill="#5b3442")
-        x1, y1 = c.bbox(text)[2] + pad, c.bbox(text)[3] + pad - 2
+                             font=("Segoe UI", 11), fill="#5b3442", tags="text")
+        x1, y1 = c.bbox(text)[2] + pad, c.bbox(text)[3] + pad - 2 + self.bubble_extra
+        if self.bubble_extra:
+            x1 = max(x1, 190)  # đủ rộng cho hai nút
         for d, fill, edge in ((4, "#e8c3cf", ""), (0, "#fff8fb", "#f08aa0")):  # bóng đổ trước, thân sau
             x0, y0, X, Y, cx = 2 + d, 2 + d, x1 + d, y1 + d, (x1 + 2) / 2 + d
             # điểm lặp đôi = đoạn thẳng / góc nhọn khi smooth=True; chỉ 4 góc khung được bo
@@ -337,17 +571,13 @@ class Character:
         ~5 dòng mà hiện một lần thì phần đầu bị đẩy ra ngoài cửa sổ, mất chữ."""
         b = self.bubble
         probe = b.create_text(0, 0, anchor="nw", width=W - 38, font=("Segoe UI", 11), text="")
-        pages, page = [], ""
-        for word in line.split():
-            test = f"{page} {word}".strip()
-            b.itemconfig(probe, text=test + " ▼")
-            if page and b.bbox(probe)[3] > max_h:
-                pages.append(page)
-                page = word
-            else:
-                page = test
+
+        def height(text):
+            b.itemconfig(probe, text=text)
+            return b.bbox(probe)[3]
+        pages = split_pages(line.split(), height, max_h)
         b.delete(probe)
-        return pages + [page]
+        return pages
 
     def show_bubble(self, line, y=None):
         if y is None:  # ô hỏi đang mở thì mọi câu (tạm dừng, nhột, nhắc việc...) nổi lên trên ô, không che chỗ gõ
@@ -377,10 +607,18 @@ class Character:
     def _next_page(self, _):
         if self.paging:
             self._show_page(*self.paging)
+        elif self.reply_line and self.talking:  # bấm vào câu hỏi vừa tự nói: mở ô trả lời, giữ câu hỏi trên ô
+            self.open_ask(keep=self.reply_line)
+
+    def allow_reply(self, line):
+        """Câu vừa tự nói là câu hỏi: bấm vào bong bóng là trả lời được ngay (khỏi bấm đúp nhân vật)."""
+        self.reply_line = line
+        self.bubble.config(cursor="hand2")
 
     def _done_talking(self):
-        """Nói xong (bong bóng ẩn): về dáng bình thường mim_cuoi. Trạng thái kéo dài thì giữ nguyên:
+        """Nói xong (bong bóng ẩn): về dáng bình thường mim_cuoi (từ 0h tới sáng: dáng buồn ngủ lim dim). Trạng thái kéo dài thì giữ nguyên:
         đang ngủ (buon_ngu), đang tạm dừng (xau_ho che mắt), đang bị kéo (bi_keo). Đang chờ trả lời thì giữ cả bong bóng."""
+        self.reply_line = None
         if self.waiting:
             return
         self.bubble.place_forget()
@@ -391,8 +629,13 @@ class Character:
             self.cur["turn"] = False
             self.face.place_configure(x=0, y=0)
         s = self.state
-        if not (s.sleeping.is_set() or s.paused.is_set() or "prev" in self.drag) and self.cur["emote"] != "mim_cuoi":
-            self.pose("mim_cuoi")
+        rest = ((NIGHT_DOZE if self.dozing else NIGHT_EMOTE) if self.sleepy  # đang gục ngủ: ngủ tiếp
+                else WEATHER_POSES.get(self.weather["kind"], "mim_cuoi"))  # ngày lạnh: co ro run; mưa: cầm ô
+        if self.doze_next and self.sleepy:  # không có cafe: gục xuống bàn ngủ luôn, khỏi chờ 5 phút
+            rest, self.last_said = NIGHT_DOZE, time.time() - NIGHT_DOZE_MINUTES * 60 - 1
+        self.doze_next = False
+        if not (s.sleeping.is_set() or s.paused.is_set() or "prev" in self.drag) and self.cur["emote"] != rest:
+            self.pose(rest)
 
     # ---- chuyển động, ký hiệu bay ----
     def _animate(self, path, t0=None):
@@ -414,13 +657,56 @@ class Character:
         else:
             self.hop = None
 
+    def _steam(self):
+        """Dáng bị lạnh: thở ra khói liên tục theo COLD_FRAMES (khung vẽ 0.2 giây, khung chuyển 0.11 giây, khung khói mờ
+        dần 0.15 giây); khung đầu (chưa có khói) giữ 0.7 giây: nghỉ giữa hai hơi thở. Dáng khác thì về khung đầu."""
+        if self.cur["emote"] != COLD_EMOTE:
+            self.steam = 0
+            return self.root.after(300, self._steam)
+        self.steam = (self.steam + 1) % len(COLD_FRAMES)
+        self._render()
+        i = self.steam
+        fading = i >= len(COLD_FRAMES) - COLD_FADE
+        self.root.after(700 if i == 0 else 150 if fading else 200 if i % 3 == 0 else 110, self._steam)
+
+    def poke_toward(self, px, then=None):
+        """Nghiêng người về phía con trỏ (x màn hình px) như thò tay chọc, nảy nhẹ một cái rồi về chỗ (~0.6 giây), xong
+        thì then()."""
+        side = 1 if px > self.root.winfo_rootx() + W // 2 else -1
+        if self.hop:
+            self.root.after_cancel(self.hop)
+        n = 36
+        self._animate([(side * round(12 * math.sin(math.pi * i / n)), 5 * math.sin(math.pi * i / n), 0) for i in range(n + 1)])
+        if then:
+            self.root.after(n * 17, then)
+
+    def _cold_still(self):  # đang co ro đứng yên (không nhảy / bị kéo / đi dạo / trốn): được run
+        return self.cur["emote"] == COLD_EMOTE and not self.hop and not self.drag and not self.walk["job"] and not self.peek
+
+    def _shiver(self):
+        """Đang ở dáng bị lạnh: 4-9 giây lại run cầm cập một đợt mạnh (lắc ngang ±3px, ~0.4 giây)."""
+        if self._cold_still():
+            self._animate([((-3, 3)[i % 2] if i < 24 else 0, 0, 0) for i in range(25)])  # đổi bên mỗi khung
+        self.root.after(random.randint(4000, 9000), self._shiver)
+
+    def _tremble(self, side=1):
+        """Đang ở dáng bị lạnh: lúc nào cũng run nhè nhẹ, lệch ngang 1px qua lại mỗi 60ms (ngoài các đợt run mạnh)."""
+        if self._cold_still():
+            self.face.place_configure(x=side)
+            side = -side
+        elif side and not self.hop and self.cur["emote"] != COLD_EMOTE and self.face.place_info().get("x") in ("1", "-1"):
+            self.face.place_configure(x=0)  # vừa thôi co ro: về giữa
+        self.root.after(60, self._tremble, side)
+
     def _puff(self, kind, x, y, step=0, lab=None):
         """Một ký hiệu bay lên ~50px, lắc lư nhẹ, nhỏ dần rồi biến mất (~1.3 giây)."""
         root = self.root
-        lab = lab or overlay(root)
+        # tạo cửa sổ mới mất ~60ms (đang bay mà đập rìa thì khựng): dùng lại cửa sổ của ký hiệu đã bay xong
+        lab = lab or (self.puff_pool.pop() if self.puff_pool else overlay(root))
         win, t = lab.winfo_toplevel(), step / 40
         if t >= 1 or self.state.hidden.is_set():
-            return win.destroy()
+            win.withdraw()
+            return self.puff_pool.append(lab)
         frames = self.glyphs[kind]
         img = frames[int(t * len(frames))]
         lab.config(image=img)
@@ -434,6 +720,8 @@ class Character:
 
     def burst(self, kind, n):
         """n ký hiệu bay ra quanh đầu nhân vật, cách nhau 0.15s: Z bên phải đầu, ! 💢 hai bên, ♥ ✦ ngẫu nhiên hai bên."""
+        if self.dozing and kind != "z":  # đang gục ngủ: không tim / lấp lánh gì
+            return
         y = H - SIZE + {"z": 60, "heart": 90, "bang": 40, "sparkle": 70, "anger": 30}[kind]
         gap = 350 if kind == "anger" else 150  # giận: từng cái bốc lên chậm rãi, phừng phừng
         for i in range(n):
@@ -459,12 +747,20 @@ class Character:
         if i >= steps * 16:
             return self.stop_walk()
         self.root.geometry(f"+{round(self.walk['x0'] + dx * (i + 1) / (steps * 16))}+{self.root.winfo_y()}")
-        self.face.place_configure(y=-round(8 * math.sin(math.pi * (i % 16) / 16)))
+        now = time.perf_counter()  # dáng 4 chân lạch bạch: khung bước theo đồng hồ, mỗi bước nảy nhẹ
+        frames = crawl_frames()  # None: khung bước chưa dựng xong, tạm đi bằng dáng thường
+        if frames:
+            self.show_frame(frames[int(now * CRAWL_RATE * len(frames)) % len(frames)][self.cur["mouse_flip"] != self.cur["turn"]])
+        self.face.place_configure(y=-round(5 * abs(math.sin(now * CRAWL_RATE * 2 * math.pi))))
         self.walk["job"] = self.root.after(16, self._stroll, dx, steps, i + 1)
 
     def stop_walk(self):  # đi tới nơi, hoặc bị ngắt giữa chừng (có câu mới, bị kéo, bị ẩn, tắt đi dạo)
         if self.walk["job"]:
             self.root.after_cancel(self.walk["job"])
+            self.squash_img = None  # thôi khung bước chân
+            if self.cur["emote"] == CRAWL_EMOTE:  # đi dạo xong: đứng lại dáng thường
+                self.cur["emote"] = "mim_cuoi"
+            self._render()
         self.walk.update(dir=None, job=None)
         self.peek_depth, self.peek_img = 0, None
         self.face.place_configure(y=0)
@@ -480,7 +776,7 @@ class Character:
         d = max(lo, min(hi, x + (d if lo <= x + d <= hi else -d))) - x  # đụng mép thì quay đầu đi hướng kia
         if abs(d) >= 40:
             self.walk.update(dir="right" if d > 0 else "left", x0=x)
-            self.pose(random.choice(["mim_cuoi", "le_luoi", "lap_lanh"]))
+            self.pose(CRAWL_EMOTE)  # đi dạo bằng dáng 4 chân lạch bạch
             self._stroll(d, max(3, abs(d) // 40))
 
     @property
@@ -517,6 +813,11 @@ class Character:
         self.pose(random.choice(["lap_lanh", "mim_cuoi"]))
         self._jump(to_x, t - H, lambda: self._settle(h))
         return True
+
+    def show_frame(self, img):
+        """Hiện một khung ảnh dựng sẵn thay cho emote (vd bước chân lúc chơi), None: về emote thường."""
+        self.squash_img = img
+        self._render()
 
     def pounce(self, to_x, to_y):
         """Nhảy chồm vòng cung tới (to_x, to_y) (mini game: vồ đồ ăn), chạm đất thì nhún."""
@@ -705,7 +1006,26 @@ class Character:
         self.root.geometry(f"+{self.work[2] - W}+{self.work[3] - H}")
 
     # ---- chuột: kéo thả, bấm, xoa đầu ----
+    @property
+    def dozing(self):  # đang gục xuống bàn ngủ (ban đêm): không kéo được, bấm 3-4 lần mới dậy
+        return self.cur["emote"] == NIGHT_DOZE
+
+    def _poke_sleeper(self):
+        """Bấm vào lúc đang gục ngủ: mấy lần đầu chỉ cựa mình một cái, chữ z bay lên; bấm liền 3-4 lần (mỗi lần cách
+        nhau dưới 4 giây) thì mới tỉnh, lơ mơ nói một câu rồi về dáng lim dim."""
+        w, now = self.wake, time.time()
+        if now - w["at"] > 4:  # bấm thưa quá: ngủ tiếp, đếm lại
+            w.update(n=0, need=random.randint(3, 4))
+        w["n"], w["at"] = w["n"] + 1, now
+        if w["n"] < w["need"]:
+            self._bump("side")
+            return self.burst("z", 1)
+        w["n"] = 0
+        self.say(pick("woken"), NIGHT_EMOTE, force=True)
+
     def _press(self, e):
+        if self.dozing:  # đang ngủ: không nhấc lên kéo được, chỉ tính là lay cho dậy
+            return self._poke_sleeper()
         self.peek = self.perch = None  # đang trốn ở rìa / đứng trên cửa sổ mà bị tóm: thôi, kéo đi từ chỗ đó
         if self.air_job:  # tóm được giữa lúc đang nhảy / rơi
             self.root.after_cancel(self.air_job)
@@ -736,7 +1056,9 @@ class Character:
                 self.pose(DRAG_EMOTE)
                 self._swing()
                 if not self.waiting:  # đang nghĩ thì giữ nguyên bong bóng "đang nghĩ"
-                    self.show_bubble(pick("dont_throw" if time.time() < self.dizzy_until else "dragged"))
+                    # dựng bong bóng mất ~13ms: để sau vài khung, khung đầu lúc vừa nhấc lên khỏi khựng
+                    line = pick("dont_throw" if time.time() < self.dizzy_until else "dragged")
+                    self.root.after(60, lambda: "prev" in self.drag and self.show_bubble(line))
             self._put(drag["wx"] + dx, drag["wy"] + dy)
             now = time.perf_counter()  # vết tay kéo ~0.1s gần nhất: thả ra thì tính đà từ đây
             drag["trail"] = [p for p in drag.get("trail", []) if now - p[0] < 0.1] + [(now, drag["wx"] + dx, drag["wy"] + dy)]
@@ -860,31 +1182,7 @@ class Character:
         c = self.cur
         self.squash_img = squash_frame(c["emote"], c["mouse_flip"] != c["turn"], *steps[i])
         self._render()
-        self.bump_job = self.root.after(40, self._bump, kind, then, i + 1)
-
-    @property
-    def dancing(self):
-        return time.time() < self.dance_until
-
-    def dance(self, seconds=8, bpm=110):
-        """Nhún theo nhạc: lắc lư qua lại mỗi 2 nhịp, nhún xuống mỗi nhịp (Windows không cho biết nhịp bài, ~110 nhịp/phút
-        hợp đa số nhạc pop), nốt nhạc ♪ ♫ bay lên quanh đầu. Có câu mới để nói / bị nhấc lên thì thôi."""
-        beat = 60 / bpm * 60  # số khung (60 khung/giây) mỗi nhịp
-        path = [(round(7 * math.sin(math.pi * i / beat)), 6 * abs(math.sin(math.pi * i / beat)), 0)
-                for i in range(int(seconds * 60))] + [(0, 0, 0)]
-        if self.hop:
-            self.root.after_cancel(self.hop)
-        self.pose(random.choice(["lap_lanh", "mim_cuoi", "le_luoi"]))
-        self.dance_until = time.time() + seconds
-        self._animate(path)
-        for k in range(int(seconds / 0.6)):
-            self.root.after(int(k * 600 + random.randint(0, 200)), self._note)
-
-    def _note(self):
-        if self.dancing and "prev" not in self.drag and not self.state.hidden.is_set():
-            side = random.choice((-1, 1))
-            self._puff(random.choice(("note", "notes")), W // 2 + side * random.randint(55, 100),
-                       H - SIZE + random.randint(40, 100))
+        self.bump_job = self.root.after(20, self._bump, kind, then, i + 1)
 
     def _get_dizzy(self):
         """Đáp xuống sau cú quăng mạnh: mắt xoáy (ảnh có sẵn sao quanh đầu), kêu chóng mặt, lảo đảo; 60 giây tới nhấc lên
@@ -905,6 +1203,8 @@ class Character:
         self.on_click()
 
     def _stroke(self, e):
+        if self.dozing:  # đang ngủ say: xoa đầu không biết
+            return
         """Xoa đầu: rê chuột qua lại thật sự trên nửa trên nhân vật (xem rubbed) thì bàn tay hiện ra xoa kiểu petpet;
         rê chuột tí / lướt ngang qua đầu thì không. Đã xoa rồi thì _pet tự theo chuột, xoa đến khi thôi."""
         pat, now = self.pat, time.time()
@@ -999,7 +1299,10 @@ class Character:
             self.bubble.place_configure(y=REST_Y - rise)
 
     # ---- ô hỏi, ẩn/hiện ----
-    def open_ask(self):
+    def open_ask(self, keep=None):
+        """Mở ô hỏi. keep: câu Claude-chan vừa hỏi, giữ nguyên trên ô (bấm vào bong bóng để trả lời) thay cho câu gợi ý."""
+        if self.dozing:  # đang gục ngủ: không hỏi được (kể cả từ menu khay)
+            return
         if self.click_job:  # cú bấm đầu của bấm đúp: không tính là bấm đơn
             self.root.after_cancel(self.click_job)
             self.click_job = None
@@ -1007,22 +1310,25 @@ class Character:
             return
         if self.state.hidden.is_set():
             self.show_hide()
-        self.show_bubble(pick("ask_hint"), y=ABOVE_ENTRY)
+        self.show_bubble(keep or pick("ask_hint"), y=ABOVE_ENTRY)
+        self.reply_line, self.replying_to = None, keep
         self.entry.delete(0, "end")
         self.entry.place(relx=0.5, y=ENTRY_Y, anchor="s", width=W - 24, height=34)
         self.root.focus_force()  # cửa sổ không viền phải giành focus thì mới gõ được
         self.entry.focus_set()
 
     def close_ask(self, bubble=False):
+        self.replying_to = None
         self.entry.place_forget()
         if bubble:
             self.bubble.place_forget()
 
     def _send_ask(self, _):
-        question = self.entry.get().strip()
+        question, reply_to = self.entry.get().strip(), self.replying_to
         self.close_ask(bubble=not question)
         if question:
-            self.on_ask(question)
+            self.pending_question = None  # người dùng đã nói gì đó: thôi khỏi hỏi lại
+            self.on_ask(question, reply_to) if reply_to else self.on_ask(question)
 
     def show_hide(self):
         hidden = self.state.hidden

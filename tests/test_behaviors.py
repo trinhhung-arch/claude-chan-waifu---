@@ -1,5 +1,5 @@
 """behaviors: loại app theo tiêu đề cửa sổ."""
-from claude_chan.behaviors import app_category, is_favorite, is_music, on_youtube, song_name
+from claude_chan.behaviors import app_category, gaming, is_favorite, is_music, song_name
 
 assert app_category("assistant.py - waifu claude - Visual Studio Code") == "code"
 assert app_category("Steam") == "game" and app_category("Zalo") == "chat" and app_category("Discord | #general") == "chat"
@@ -15,7 +15,20 @@ assert song_name("Firefly Wedding Opening FULL『PERIOD』by iri | Lyrics (Kan/R
 assert song_name("Shape of You (Official Music Video)") == "Shape of You" and len(song_name("a" * 80)) == 41
 
 # nhún theo nhạc chỉ khi đang mở tab YouTube
-assert on_youtube("Lofi beats - YouTube - Google Chrome") and on_youtube("YouTube Music")
-assert not on_youtube("Spotify Premium") and not on_youtube("main.py - Visual Studio Code")
 assert is_favorite("Letter From Ajax (Official MV)", ["bài hát Letter From Ajax"]) and is_favorite("x - Ajax lofi", ["'Ajax'"])
 assert not is_favorite("Blinding Lights", ["bài hát Letter From Ajax"]) and not is_favorite("Ajax", ["mì"])
+# chơi game / toàn màn hình: không đi dạo
+assert gaming("Steam", False) and gaming("YouTube - Google Chrome", True)
+assert not gaming("main.py - Visual Studio Code", False)
+
+# video thường trên YouTube không phải nhạc (chữ "ost", "ending", "cover" nằm trong chữ khác)
+assert not is_music(("Top 10 most trending gadgets", "Tech Review", "Chrome"))
+assert not is_music(("How to discover your passion", "TEDx Talks", "Chrome"))
+assert not is_music(("Ghost hunting at night", "Vlog", "Chrome"))
+assert is_music(("Hãy Trao Cho Anh", "Sơn Tùng M-TP - Topic", "Chrome")) and is_music(("Shape of You (Cover)", "x", "Chrome"))
+
+# con trỏ: trên người / sát bên cạnh / ở xa
+from claude_chan.behaviors import cursor_zone
+fig = (100, 100, 320, 320)
+assert cursor_zone((200, 200), fig) == "on" and cursor_zone((330, 200), fig) == "near" and cursor_zone((60, 90), fig) == "near"
+assert cursor_zone((500, 200), fig) is None and cursor_zone((200, 20), fig) is None
