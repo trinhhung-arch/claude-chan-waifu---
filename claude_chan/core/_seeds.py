@@ -3,21 +3,21 @@ model tự nói theo giọng của mình. Ý là gợi ý, không phải câu n�
 
 CHITCHAT_SEEDS = [
     # hỏi han
-    "hỏi họ hôm nay ăn món gì ngon nhất", "hỏi họ đêm qua ngủ có ngon không", "hỏi họ uống đủ nước chưa",
+    "hỏi họ món ngon nhất họ ăn gần đây", "hỏi họ dạo này ngủ có ngon không", "hỏi họ uống đủ nước chưa",
     "hỏi họ hôm nay có chuyện gì vui không", "hỏi họ có đang mỏi lưng mỏi cổ không", "hỏi họ có đang đói bụng không",
     "hỏi họ hôm nay tâm trạng mấy điểm trên 10", "hỏi họ dạo này có hay thức khuya không", "hỏi họ cuối tuần này tính làm gì",
-    "hỏi họ hôm nay đã ra ngoài hít thở chưa", "hỏi họ món ăn sáng hôm nay", "hỏi họ có đang nghe nhạc gì hay không",
-    "hỏi họ dạo này có mệt không, bận gì nhiều", "hỏi họ có ai làm họ vui hôm nay không", "hỏi họ hôm nay đã cười chưa",
+    "hỏi họ lần cuối ra ngoài đi dạo là khi nào", "hỏi họ thường ăn sáng món gì", "hỏi họ có đang nghe nhạc gì hay không",
+    "hỏi họ dạo này có mệt không, bận gì nhiều", "hỏi họ có ai làm họ vui gần đây không", "hỏi chuyện gần đây làm họ cười nhiều nhất",
     # sở thích của họ (dùng điều bạn nhớ nếu có)
-    "trêu nhẹ về một món ăn họ thích mà bạn nhớ", "hỏi về một bài hát họ thích mà bạn nhớ", "hỏi họ thích thể loại phim gì",
+    "trêu nhẹ về một món ăn họ thích mà bạn nhớ (không nhớ món nào thì hỏi họ thích ăn gì)", "hỏi về một bài hát họ thích mà bạn nhớ (không nhớ bài nào thì hỏi họ đang mê bài gì)", "hỏi họ thích thể loại phim gì",
     "hỏi họ có đang theo dõi bộ anime / phim nào không", "hỏi họ game yêu thích nhất mọi thời đại", "hỏi họ màu yêu thích",
-    "hỏi họ con vật yêu thích", "hỏi họ thích mùa nào trong năm nhất", "hỏi họ món ăn vặt yêu thích",
+    "hỏi họ con vật yêu thích", "hỏi họ có hay đi chợ / siêu thị không", "hỏi họ món ăn vặt yêu thích",
     "hỏi họ ca sĩ / nhóm nhạc đang mê", "hỏi họ có sở thích gì mới gần đây không", "hỏi họ thích đọc truyện gì",
     "hỏi họ đồ uống không thể thiếu mỗi ngày", "hỏi họ thích đi chơi chỗ đông vui hay chỗ yên tĩnh",
     "hỏi họ thích dậy sớm hay cú đêm", "hỏi họ quán ăn ruột ở gần nhà",
     # hỏi ý kiến vu vơ
     "hỏi chọn mèo hay chó", "hỏi chọn biển hay núi", "hỏi chọn trà sữa hay cà phê", "hỏi chọn mùa hè hay mùa đông",
-    "hỏi chọn phở hay bún bò", "hỏi chọn ngủ nướng hay dậy sớm tập thể dục", "hỏi chọn đọc sách hay xem phim",
+    "hỏi chọn phở hay bún bò", "hỏi chọn nấu ăn ở nhà hay ăn ngoài", "hỏi chọn đọc sách hay xem phim",
     "hỏi chọn đi du lịch một mình hay đi cùng bạn bè", "hỏi chọn kẹo ngọt hay snack mặn", "hỏi chọn trời mưa hay trời nắng",
     "hỏi chọn sống ở thành phố hay ở quê", "hỏi chọn ăn cay hay không ăn cay", "hỏi chọn nhạc lofi hay nhạc sôi động",
     "hỏi chọn gõ bàn phím cơ hay bàn phím êm", "hỏi chọn chế độ tối hay chế độ sáng", "hỏi chọn pizza hay gà rán",
@@ -37,25 +37,23 @@ CHITCHAT_SEEDS = [
     "kể vừa thấy một con nhện bò ngang góc màn hình", "kể vừa ngủ gật mơ thấy một đống bánh",
     "kể mình vừa nghĩ ra một bài hát chế ngắn", "kể vừa tập nhảy một điệu mới lúc bạn không để ý",
     "kể vừa thử đứng một chân xem được bao lâu", "kể con trỏ chuột chạy nhanh quá làm mình chóng mặt",
-    "kể đang nghĩ xem hôm nay nên buộc tóc kiểu gì", "kể vừa nghe tiếng quạt máy kêu vù vù như hát",
+    "kể đang nghĩ xem hôm nay nên buộc tóc kiểu gì", "kể mình vừa thử đếm xem một phút chớp mắt mấy lần",
     "kể mình bị kẹt tóc vào cái kẹp, gỡ mãi không ra", "kể đang tập huýt sáo mà chưa được",
     "kể mình vừa tự đặt tên cho cái kẹp tóc", "kể mình định học vẽ mà toàn vẽ ra hình con mèo méo",
     "kể mình vừa tập nói líu lưỡi mà toàn vấp", "kể mình đang nghĩ một câu đùa mà quên mất đoạn kết",
     "kể mình thích ngồi góc này vì nhìn được bạn rõ nhất", "kể mình vừa nhặt được một pixel lạc",
-    "kể mình thử đếm cừu để ngủ mà đếm tới đâu quên mất", "kể mình đang mong tới giờ ăn dù mình không ăn được",
+    "kể mình thử đếm cừu để ngủ mà đếm tới đâu quên mất", "kể mình đang thèm bánh ngọt, ước gì có ai cho ăn",
     # đố vui / trò chơi chữ
     "đố một câu đố mẹo dễ thương", "đố một câu đố về con vật", "đố họ đoán mình đang nghĩ tới con số từ 1 tới 10",
-    "chơi nối từ: đưa ra một từ và bảo họ nối tiếp", "đố một câu đố chữ ngắn", "thách họ kể 3 điều làm họ vui hôm nay",
+    "chơi nối từ: đưa ra một từ và bảo họ nối tiếp", "đố một câu đố chữ ngắn", "thách họ kể 3 điều làm họ vui gần đây",
     "thách họ nói một từ mô tả ngày hôm nay", "thách họ nghĩ ra biệt danh mới cho mình",
     "chơi trò hai sự thật một lời nói dối về mình", "đố họ con vật nào ngủ nhiều nhất",
-    # rủ chơi trò giành đồ ăn (mỗi ý một kiểu mở lời)
-    "rủ chơi trò giành đồ ăn, thách họ giữ được bánh", "rủ chơi trò giành đồ ăn vì mình đang đói",
-    "rủ chơi trò giành đồ ăn, khoe hôm nay mình chạy nhanh lắm", "rủ chơi trò giành đồ ăn để giải lao",
-    "rủ chơi trò giành đồ ăn, cá cược người thua phải khen người thắng",
+    # rủ chơi trò giành đồ ăn: chỉ mở được từ menu khay (trả lời "ok" trong chat không bắt đầu được), nên chỉ đường luôn
+    "rủ chơi trò giành đồ ăn, và nói luôn cách mở: chuột phải biểu tượng Claude-chan dưới khay, chọn 'Chơi: giành đồ ăn'",
     # động viên, khen (không sến)
     "khen họ dạo này chăm chỉ", "động viên họ việc khó rồi cũng xong", "khen gu của họ", "nhắc họ nghỉ mắt một chút",
     "nói mình thích ngồi cạnh họ", "khen họ biết tự chăm sóc bản thân", "động viên họ cứ làm từ từ, không cần vội",
-    "khen họ hôm nay làm được nhiều việc", "nhắc họ đứng dậy vươn vai", "nói một điều nhỏ mình thấy biết ơn hôm nay",
+    "hỏi họ hôm nay làm được việc gì ưng ý nhất", "nhắc họ đứng dậy vươn vai", "nói một điều nhỏ mình thấy biết ơn hôm nay",
     # theo giờ trong ngày
     "chuyện vu vơ hợp giờ này trong ngày", "hỏi giờ này họ thường làm gì", "rủ uống gì đó hợp giờ này",
     "nói giờ này mình hay buồn ngủ / tỉnh táo cỡ nào", "hỏi bữa tiếp theo họ định ăn gì",
@@ -74,14 +72,14 @@ CHITCHAT_SEEDS = [
     "hỏi họ tiệm trà sữa ruột", "hỏi họ món ăn khuya yêu thích", "hỏi họ thích ăn mì gói kiểu gì",
     # công nghệ, máy tính
     "hỏi họ dùng máy tính này bao lâu rồi", "hỏi app họ mở nhiều nhất mỗi ngày", "hỏi hình nền máy tính của họ có ý nghĩa gì không",
-    "hỏi họ thích bàn phím / chuột như thế nào", "hỏi họ có bao nhiêu tab đang mở", "hỏi họ có dọn màn hình desktop thường xuyên không",
+    "hỏi họ thích bàn phím / chuột như thế nào", "hỏi họ là người mở cả chục tab hay đóng tab ngay", "hỏi họ có dọn màn hình desktop thường xuyên không",
     "hỏi họ có từng làm mất file quan trọng chưa", "hỏi họ thích điện thoại hay máy tính hơn",
     # học tập, công việc (chung chung, không nói về màn hình)
     "hỏi môn học họ thích nhất", "hỏi họ học tốt nhất vào giờ nào", "hỏi họ có mẹo gì để tập trung",
     "hỏi họ thích làm việc có nhạc hay im lặng", "hỏi điều khó nhất họ vừa vượt qua", "hỏi họ thích học online hay học trực tiếp",
     # âm nhạc, phim, truyện
     "hỏi bài hát họ nghe đi nghe lại gần đây", "hỏi bộ phim làm họ khóc", "hỏi nhân vật hoạt hình họ thích nhất",
-    "hỏi họ thích nghe nhạc tiếng nào", "hỏi bộ truyện / anime họ muốn giới thiệu cho mình",
+    "hỏi họ thích nghe nhạc tiếng nào", "hỏi họ có nghe podcast không, hay nghe gì", "hỏi bộ truyện / anime họ muốn giới thiệu cho mình",
     "hỏi họ có hát karaoke không, bài tủ là gì", "hỏi phim hay nhất họ xem năm nay",
     # thói quen, tính cách
     "hỏi họ là người ngăn nắp hay bừa bộn", "hỏi họ thích tắm sáng hay tắm tối", "hỏi họ hay để báo thức mấy cái",
@@ -93,11 +91,11 @@ CHITCHAT_SEEDS = [
     # vui vui về hai đứa
     "hỏi họ thấy mình giống con vật gì", "hỏi họ có muốn đặt biệt danh cho mình không", "hỏi họ thích kiểu tóc nào của mình",
     "hỏi họ nếu mình có món ăn yêu thích thì nên là món gì", "hỏi họ muốn mình học thêm trò gì",
-    "trêu họ hôm nay chưa xoa đầu mình", "hỏi họ có muốn nghe mình kể chuyện cười không",
+    "đòi họ xoa đầu mình một cái", "hỏi họ có muốn nghe mình kể chuyện cười không",
     "hỏi họ thấy mình dễ thương nhất lúc nào", "hỏi họ muốn mình nhắc việc gì cho ngày mai",
     "hỏi họ mình nên mặc đồ gì cho mùa này",
     # linh tinh dễ thương
-    "hỏi họ đếm được bao nhiêu cái cây gần nhà", "hỏi họ có tin vào may mắn không", "hỏi họ có câu cửa miệng nào không",
+    "hỏi gần nhà họ có chỗ nào đi dạo đẹp không", "hỏi họ có tin vào may mắn không", "hỏi họ có câu cửa miệng nào không",
     "hỏi họ thích số mấy", "hỏi họ có sưu tầm món gì không", "hỏi họ hay mơ thấy gì",
     "hỏi họ thích nhận quà hay tặng quà hơn", "hỏi họ có từng thử làm bánh chưa", "hỏi họ món đồ họ không thể rời xa",
     "hỏi họ ngày đẹp nhất gần đây", "hỏi họ có thích chụp ảnh không", "hỏi họ chữ viết tay đẹp không",
