@@ -72,10 +72,12 @@ saved = memory.MEMORY_FILE
 memory.MEMORY_FILE = Path(tempfile.mkdtemp()) / "ky_uc.txt"
 try:
     chat(FakeClient(), "xem màn hình", b"jpg")
-    assert sent["model"] == VISION_MODEL and "think" not in sent
+    assert sent["model"] == VISION_MODEL and sent["think"] is False  # Gemma 4... mặc định nghĩ ngầm rất lâu: tắt
     chat(FakeClient(), "mấy giờ rồi", history=[], learn=True, model=ANSWER_MODEL)
     assert sent["model"] == ANSWER_MODEL and "images" not in sent["messages"][-1]
-    assert sent["think"] == "low" if ANSWER_MODEL.startswith("gpt-oss") else "think" not in sent
+    assert sent["think"] == ("low" if ANSWER_MODEL.startswith("gpt-oss") else False)
+    chat(FakeClient(), "hỏi", model="gpt-oss:20b")
+    assert sent["think"] == "low"
 finally:
     memory.MEMORY_FILE = saved
 
@@ -213,3 +215,107 @@ assert fix_pronouns("Mình thấy mày chăm chỉ quá!") == "Mình thấy bạ
 assert fix_pronouns("Tôi là Claude-chan, tớ thích cậu lắm") == "Mình là Claude-chan, mình thích bạn lắm"
 assert fix_pronouns("em thấy bạn hơi căng thẳng, có em gái nào đâu") == "mình thấy bạn hơi căng thẳng, có em gái nào đâu"
 assert fix_pronouns("Học tiếng Anh với chị Google") == "Học tiếng Anh với chị Google"  # không đụng chữ khác
+
+# báo model trạng thái nhạc thật, kẻo nó cứ đoán "bạn đang nghe nhạc"
+import claude_chan.brain._loop as loop_mod
+loop_mod.now_playing = lambda: None
+assert "KHÔNG phát nhạc" in loop_mod.music_note()
+loop_mod.now_playing = lambda: ("Review iPhone 17", "Tinhte", "Chrome")  # video thường trên YouTube: không phải nhạc
+assert "KHÔNG phải nhạc" in loop_mod.music_note() and "xem video" in loop_mod.music_note()
+loop_mod.now_playing = lambda: ("Letter From Ajax", "Mafumafu", "Spotify.exe")
+assert '"Letter From Ajax" của Mafumafu' in loop_mod.music_note() and "đừng lần nào" in loop_mod.music_note()
+assert "KHÔNG nói gì về nhạc" in loop_mod.music_note(["Nghe bài này chill phết đó!"])  # vừa nhắc rồi: lần này thôi
+assert "Letter From Ajax" in loop_mod.music_note(["Code chăm quá, nghỉ chút đi!"])
+loop_mod.now_playing = lambda: (_ for _ in ()).throw(OSError("winrt lỗi"))
+assert loop_mod.music_note() == ""
+
+# nhớ cả ngày làm gì: chỉ ghi khi đổi việc, qua ngày làm lại; câu kể cho model có giờ bắt đầu từng việc
+from claude_chan.brain import parse_activity, timeline_note, track
+tl = []
+track(tl, "code Python", "2026-11-26", "10:20"); track(tl, "Code python", "2026-11-26", "10:50")
+track(tl, "xem YouTube", "2026-11-26", "11:05"); track(tl, "", "2026-11-26", "11:10")
+assert tl == ["2026-11-26", ("10:20", "code Python"), ("11:05", "xem YouTube")]
+note = timeline_note(tl[1:], "11:30")
+assert "11:30" in note and "10:20 code Python → 11:05 xem YouTube" in note and timeline_note([]) == ""
+assert "đã kéo dài khoảng 25 phút" in note and "30 phút" in note
+quiet = timeline_note(tl[1:], "11:30", history=None)  # bình luận tự nói thường: không kèm chuỗi việc, khỏi kể lể
+assert "10:20" not in quiet and "→" not in quiet and "xem YouTube" in quiet and "25 phút" in quiet
+assert "→" in timeline_note(tl[1:], "11:30", history="mention") and "MỘT" in timeline_note(tl[1:], "11:30", history="mention")
+track(tl, "đọc tài liệu", "2026-11-27", "08:00")
+assert tl == ["2026-11-27", ("08:00", "đọc tài liệu")]
+assert parse_activity('{"loi_noi": "hi", "emote": "mim_cuoi", "hoat_dong": " code  Python "}') == "code Python"
+assert parse_activity("không phải json") == ""
+assert "hoat_dong" not in parse('{"loi_noi": "Thấy bạn đổi hoat_dong nhanh ghê", "emote": "mim_cuoi"}')[0]
+
+# lọc câu tự bình luận vô lý / lặp lại
+from claude_chan.brain import asks_knowledge, implausible, too_similar
+assert asks_knowledge("Python list với tuple khác nhau thế nào?") and asks_knowledge("why is the sky blue")
+assert asks_knowledge("Cách sửa lỗi import này") and asks_knowledge("photosynthesis là gì")
+assert not asks_knowledge("chào bạn nha") and not asks_knowledge("hôm nay mệt quá") and not asks_knowledge("bạn ăn gì chưa")
+assert asks_knowledge("tại sao bầu trời màu xanh") and asks_knowledge("React hook là gì vậy bạn") and asks_knowledge("print(x) bị sao thế")
+assert not asks_knowledge("tên bạn là gì") and not asks_knowledge("sao bạn dễ thương thế") and not asks_knowledge("xin lỗi nha")
+assert not asks_knowledge("hôm nay mình code mệt quá") and not asks_knowledge("hihi <3")
+assert implausible("Mình thấy bạn mặt bạn nghiêm trọng thế") and implausible("Có lẽ mình nên đi pha trà ấm ấm cho bạn")
+assert implausible("Đọc xong chắc mình phải đi uống thuốc với bạn đó") and implausible("I can see your face looks tired")
+assert not implausible("Giá mà mình pha trà cho bạn được nhỉ~") and not implausible("Code nãy giờ, uống miếng nước đi~")
+assert too_similar("Bạn nghe nhạc 'Việt Nam Ơi' à? Bài này mình cũng thích lắm đó!",
+                   ["Ui, đang nghe nhạc 'Việt Nam Ơi' à? Bài này mình cũng thích lắm đó!"])
+assert not too_similar("Đọc tài liệu chăm ghê, có cần mình giúp không?", ["Nghe nhạc hay quá, đang làm gì đó?"])
+assert too_similar("Code chăm ghê, nghỉ tay uống nước chút đi~", ["Code chăm quá, nghỉ tay uống miếng nước đi nha"])  # chỉ khác vài chữ
+assert not too_similar("Lỗi đỏ lòm kìa, đọc dòng đầu thử xem", ["Code chăm quá, nghỉ tay uống miếng nước đi nha"])
+
+# câu chắc chắn thì luật quyết luôn, câu lơ lửng mới hỏi model
+from types import SimpleNamespace as _NS
+from claude_chan.brain import classify, sure_knowledge
+assert sure_knowledge("giải thích giúp mình cái này") is True and sure_knowledge("haha vui ghê") is False
+assert sure_knowledge("tại sao vậy bạn") is None and sure_knowledge("bạn ăn gì chưa?") is None
+
+
+class _Fake:
+    def __init__(self, reply): self.reply = reply
+    def chat(self, **kw):
+        if isinstance(self.reply, Exception): raise self.reply
+        return _NS(message=_NS(content=self.reply))
+
+
+assert classify(_Fake('{"loai": "kien_thuc"}'), "tại sao vậy bạn") is True
+assert classify(_Fake('{"loai": "tan_gau"}'), "tại sao bầu trời màu xanh") is False
+assert classify(_Fake(ConnectionError()), "tại sao bầu trời màu xanh") is True  # lỗi mạng: lùi về luật
+assert classify(_Fake("không phải json"), "bạn ăn gì chưa?") is False
+
+# thời tiết thật làm thông tin nền; vừa nhắc thời tiết thì lần này cấm; chưa biết thì cấm bịa
+from claude_chan.brain import weather_note
+assert "mưa rào, 27°C" in weather_note((81, 27.4, "Hà Nội")) and "thỉnh thoảng" in weather_note((81, 27.4, "Hà Nội"))
+assert "KHÔNG nói về thời tiết" in weather_note((0, 30, "Huế"), ["Trời nắng ghê, uống nước nha!"])
+assert "trời quang" in weather_note((0, 30, "Huế"), ["Code chăm quá!"]) and "KHÔNG biết" in weather_note(None)
+
+# câu nói về trời lạnh -> dáng co ro; tủ lạnh, nước lạnh, lạnh lùng thì không
+from claude_chan.brain import about_cold
+assert all(about_cold(s) for s in ["Trời lạnh quá, mặc thêm áo nha~", "Hôm nay 12°C, rét ghê", "Lạnh buốt luôn á",
+                                   "Nhớ mặc áo ấm nha", "It's so cold today", "Tuyết rơi kìa!"])
+assert not any(about_cold(s) for s in ["Lấy nước lạnh trong tủ lạnh uống đi", "Anh ấy lạnh lùng ghê", "Code chăm quá nha",
+                                       "Đồ lạnh ăn nhiều đau bụng đó"])
+
+# bỏ emoji khỏi câu nói (bong bóng chữ hiện emoji thành ô vuông, nghe như máy)
+_say = lambda line: parse('{"loi_noi": "%s", "emote": "mim_cuoi"}' % line)[0]
+assert _say("Đi chơi vui nha 🎶🥺") == "Đi chơi vui nha" and _say("Mình hiểu rồi 👍🏻 nè") == "Mình hiểu rồi nè"
+assert _say("Lạnh 12°C đó~") == "Lạnh 12°C đó~"
+
+# ý gợi chuyện phiếm: ~200 ý, không bốc lại ý đã dùng trong 14 ngày (nhớ qua file tạm, không đụng dữ liệu thật)
+import random as _r, tempfile as _tf
+from datetime import date as _date, timedelta as _td
+from pathlib import Path as _P
+from claude_chan.core import config as _cfg
+from claude_chan.core.config import CHITCHAT_SEEDS
+from claude_chan.brain import pick_seed
+assert len(CHITCHAT_SEEDS) >= 200 and len(set(CHITCHAT_SEEDS)) == len(CHITCHAT_SEEDS)
+_real = _cfg.CHITCHAT_USED_FILE
+with _tf.TemporaryDirectory() as _d:
+    _cfg.CHITCHAT_USED_FILE = _P(_d) / "used.txt"
+    _rnd, _day = _r.Random(3), _date(2026, 12, 1)
+    _got = [pick_seed(_rnd, _day) for _ in range(len(CHITCHAT_SEEDS))]
+    assert len(set(_got)) == len(CHITCHAT_SEEDS)  # trong 14 ngày: đi hết kho mới lặp
+    assert pick_seed(_rnd, _day) in CHITCHAT_SEEDS  # hết kho: bốc lại từ đầu, không lỗi
+    _cfg.CHITCHAT_USED_FILE.write_text(f"{(_day - _td(days=20)).isoformat()}\t{CHITCHAT_SEEDS[0]}\n", encoding="utf-8")
+    assert len(set(pick_seed(_rnd, _day) for _ in range(400))) > 150  # ý dùng từ 20 ngày trước: được bốc lại
+_cfg.CHITCHAT_USED_FILE = _real

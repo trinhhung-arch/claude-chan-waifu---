@@ -64,3 +64,29 @@ def rubbed(xs):
             turns += bool(sign)
             sign, peak = (1 if x > peak else -1), x
     return turns >= RUB_TURNS
+
+
+def split_pages(words, height, max_h):
+    """Chia câu (danh sách từ) thành các trang bong bóng ĐỀU nhau: height(chữ) -> chiều cao khi vẽ. Xếp đầy từng trang
+    thì trang cuối hay chỉ còn 3-4 chữ trông cụt; nên giữ nguyên số trang nhưng hạ dần chiều cao tối đa tới mức thấp
+    nhất vẫn đủ chừng ấy trang, chữ tự dàn đều ra các trang."""
+    def greedy(limit):
+        pages, page = [], ""
+        for word in words:
+            test = f"{page} {word}".strip()
+            if page and height(test + " ▼") > limit:
+                pages.append(page)
+                page = word
+            else:
+                page = test
+        return pages + [page]
+
+    best = greedy(max_h)
+    lo, hi = 1, max_h
+    while lo < hi:  # chiều cao thấp nhất mà vẫn chỉ cần len(best) trang
+        mid = (lo + hi) // 2
+        if len(greedy(mid)) <= len(best):
+            hi = mid
+        else:
+            lo = mid + 1
+    return greedy(hi) if len(best) > 1 else best

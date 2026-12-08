@@ -21,16 +21,43 @@ API_KEY = ""  # khoá API; trong cai_dat.json được mã hoá bằng DPAPI c�
 VISION_MODEL = "qwen2.5vl:32b"  # nhìn ảnh chụp màn hình rồi bình luận (model có mắt)
 ANSWER_MODEL = "gpt-oss:20b"  # trả lời câu hỏi / giải thích đoạn copy: chỉ đọc chữ, không xem được ảnh
 INTERVAL = 45  # giây giữa 2 lần nhìn màn hình
+BUSY_TALK_SECONDS = 150  # đang làm việc liên tục (không đủ rảnh tay): cứ chừng này giây vẫn nói chen một câu ngắn
+SWITCH_SETTLE = 15  # chuyển sang việc khác (đổi app / trang web) ở yên chừng này giây mới tính (lướt qua tab thì thôi)
+SWITCH_CHANCE = 0.5  # chuyển việc xong: chừng nửa số lần mới nói ngay về việc mới, còn lại để nhịp thường
+COMMENT_GAP = 90  # hai câu tự nói cách nhau ít nhất chừng này giây; nói ngay về việc vừa chuyển sang thì gấp đôi
+CHITCHAT_CHANCE = 0.5  # ở mãi một tab, từ câu thứ 3: chừng nửa số lượt nói chuyện phiếm thay vì bình luận màn hình
+SAME_TAB_GAP, SAME_TAB_MAX = 45, 600  # nói liền nhiều câu (dù đổi tab): câu sau cách câu trước 45s, 90s, 3 phút... tối đa 10 phút; im quá 10 phút thì đếm lại
+RECAP_CHANCE = 0.2  # tự bình luận: chừng 1/5 số lần mới được nhắc nhẹ chuyện người dùng làm trước đó trong ngày
+STILL_TALK_SECONDS = 120  # màn hình đứng yên (đọc mãi một trang) quá chừng này giây thì vẫn nói một câu
 HANDS_OFF_SECONDS = 10  # chỉ chụp + bình luận khi người dùng không chạm chuột / bàn phím quá chừng này giây
 GAME_INTERVAL = 180  # khi đang chơi game / xem video toàn màn hình thì nói thưa hơn
 AWAY_MINUTES = 5  # không chạm chuột/bàn phím quá chừng này phút: nhân vật ngủ gục, ngừng chụp màn hình
 TIRED_HOURS = 2  # ngồi máy liên tục quá chừng này tiếng: nhân vật buồn ngủ, nhắc nghỉ (rồi mỗi tiếng nhắc lại)
 NIGHT_HOURS = range(0, 5)  # từ 0h tới trước 5h sáng: nhắc đi ngủ (một lần mỗi đêm)
 LOW_BATTERY = 20  # pin dưới chừng này % (mà không cắm sạc) thì nhắc
-IDLE_POSES = ["mim_cuoi", "suy_tu", "le_luoi"]  # lâu không nói gì thì thỉnh thoảng tự đổi qua lại các dáng này
+# ngồi bấm điện thoại (V3_trong_suot/bam_dien_thoai/): ngón nhấc lên / chỉ xuống / chạm màn hình, gõ gõ từng chặp
+PHONE_FRAMES = ["bam_dien_thoai/1_nhac_ngon", "bam_dien_thoai/2_chi_xuong", "bam_dien_thoai/3_cham_man_hinh"]
+PHONE_EMOTE = PHONE_FRAMES[0]
+IDLE_POSES = ["mim_cuoi", "suy_tu", "le_luoi", PHONE_EMOTE]  # lâu không nói gì thì thỉnh thoảng tự đổi qua lại các dáng này
+NIGHT_EMOTE = "buon_ngu_dem/lim_dim"  # từ 0h tới sáng (NIGHT_HOURS): mắt lim dim, chữ z, đứng yên dáng này
+NIGHT_DOZE = "buon_ngu_dem/gat_ban"  # ban đêm mà NIGHT_DOZE_MINUTES phút không nói / không bị đụng tới: gục xuống bàn ngủ
+NIGHT_DOZE_MINUTES = 5
+CAFE_ASK_MINUTES = 30  # khuya, đang lim dim: hỏi xin cafe tối đa mỗi chừng này phút một lần
+CAFE_AWAKE_MINUTES = 60  # uống cafe xong tỉnh táo chừng này phút rồi mới buồn ngủ lại
 IDLE_POSE_SECONDS = 90  # im lặng chừng này giây thì đổi dáng một lần
 WALK = True  # rảnh thì thỉnh thoảng nhảy lò cò đi dạo ngang một đoạn (bật/tắt được trong menu khay)
 WALK_CHANCE = 0.3  # mỗi lần rảnh, 30% là đi dạo, còn lại là đổi dáng
+WEATHER_ON = True  # lấy thời tiết thật (Open-Meteo, chỉ gửi tên thành phố): mưa / tuyết rơi quanh người, nóng thì đổ mồ hôi, nhắc mang ô...
+WEATHER_CITY = "Hà Nội"  # thành phố để xem thời tiết; đổi trong cửa sổ Cài đặt
+WEATHER_MINUTES = 15  # bao lâu hỏi thời tiết một lần
+HOT_C, COLD_C = 33, 15  # từ chừng này độ trở lên là nóng, trở xuống là lạnh
+# ngày lạnh / có tuyết: quàng khăn co ro, thở ra khói (dáng nghỉ thay cho mỉm cười). 18 khung: 5 khung vẽ (chưa thở ->
+# khói to nhất) + 2 khung chuyển dần giữa mỗi cặp + 5 khung cuối khói to nhất mờ dần tại chỗ rồi mới về khung đầu
+COLD_FRAMES = [f"bi_lanh/tho_{i:02d}" for i in range(1, 19)]
+COLD_FADE = 5  # số khung cuối là khói mờ dần
+COLD_EMOTE = COLD_FRAMES[0]
+RAIN_EMOTE = "cam_o/cam_o"  # trời mưa: cầm ô hồng (nhắc mang ô, dáng nghỉ, lúc rảnh hay cầm ô)
+WEATHER_POSES = {"cold": COLD_EMOTE, "snow": COLD_EMOTE, "rain": RAIN_EMOTE}  # thời tiết -> dáng nghỉ thay cho mỉm cười
 MUSIC_ON = True  # bạn đang nghe nhạc thì thỉnh thoảng nhún nhảy theo nhịp, nốt nhạc bay lên; đổi bài thì nhắc tên bài
 MUSIC_APPS = ["spotify", "music", "foobar", "aimp", "vlc", "musicbee", "itunes", "deezer", "tidal", "zing", "nhaccuatui"]
 # đang phát trên trình duyệt (YouTube...) thì phải có dấu hiệu bài hát trong tên mới tính là nhạc, kẻo video thường cũng nhảy
@@ -58,10 +85,33 @@ PERSONA = (
     "Tên bạn là Claude-chan: được hỏi tên thì nói đúng tên này. "
     "Nói tiếng Việt. Xưng hô LUÔN LUÔN là: bạn tự xưng 'mình', gọi người dùng là 'bạn' (biết tên thì thỉnh thoảng gọi tên). "
     "TUYỆT ĐỐI không dùng tao / mày, tôi, tớ / cậu, em / anh / chị. "
-    "tối đa 2 câu ngắn, tự nhiên như đang trò chuyện. Người dùng xưng 'mình' / 'tôi' / 'tớ' là đang nói về CHÍNH HỌ "
+    "tối đa 2 câu ngắn, tự nhiên như đang trò chuyện (xem GIỌNG NÓI bên dưới). Người dùng xưng 'mình' / 'tôi' / 'tớ' là đang nói về CHÍNH HỌ "
     "(vd 'bạn nhớ mình thích gì không' = hỏi bạn có nhớ sở thích của người dùng; trả lời kiểu 'Nhớ chứ, bạn thích...'). Luôn nói thẳng VỚI người dùng, không bao giờ kể về họ ở ngôi thứ ba "
     "('Hùng đang...', 'người dùng đang...') và không tả lại màn hình. "
-    "Nhân vật tóc hồng ở góc màn hình là chính bạn, bỏ qua nó."
+    "KHÔNG bịa chuyện về người dùng: chỉ nhắc điều có trong danh sách bạn nhớ hoặc họ vừa nói trong cuộc trò chuyện, "
+    "đừng kể 'bạn từng kể...', 'thấy bạn đang...' nếu không có thật. Nhân vật tóc hồng ở góc màn hình là chính bạn, bỏ qua nó."
+    "\n\nLUẬT BÁM SỰ THẬT: chỉ nói điều nhìn rõ trên màn hình (tên cửa sổ, chữ, hình) hoặc điều được báo trong tin nhắn "
+    "(nhạc đang phát, việc trong ngày, điều bạn nhớ). Bạn KHÔNG có camera: không thấy mặt, biểu cảm hay người dùng. Bạn là "
+    "nhân vật trên màn hình: không pha trà, nấu ăn, mang đồ, đi đâu cùng họ được (muốn thì nói kiểu 'giá mà mình pha được'). "
+    "Không chắc người dùng đang làm gì thì HỎI họ, đừng khẳng định bừa."
+    "\n\nGIỌNG NÓI cho tự nhiên, như nhắn tin với bạn thân ngoài đời (không như trợ lý ảo):\n"
+    "- Ngắn, thẳng; chuyện phiếm thường chỉ một câu, có khi cụt lủn ('Thật hả?', 'Ghê vậy.').\n"
+    "- Tiểu từ cuối câu (nè, nha, á, hen, ha, ta, đó, chứ, ghê, luôn) đổi luân phiên, nhiều câu không cần cái nào; "
+    "'nè' và dấu ~ mỗi thứ chỉ khoảng 1/4 số câu, 'hihi', 'huhu' càng hiếm hơn. KHÔNG dùng emoji.\n"
+    "- Đừng câu nào cũng kết bằng câu hỏi hay lời đề nghị; đừng lặp 'mình ở đây / ngồi đây cổ vũ, ủng hộ bạn'.\n"
+    "- Có ý kiến riêng, có lúc kể chuyện của mình, có lúc chỉ phản ứng; đừng chỉ hỏi lại.\n"
+    "- Phản ứng vừa đúng cỡ chuyện, đừng sến hay hoảng quá đà; người dùng đùa / trêu thì trêu lại, đùa lại.\n"
+    "- Đáp đúng câu họ vừa nói, nối mạch câu trước; đừng nói lại y kiểu câu bạn vừa nói.\n"
+    "\nVài câu mẫu chỉ để cảm GIỌNG (TUYỆT ĐỐI không chép lại hay nói na ná các câu này, tự nghĩ câu mới hợp chuyện):\n"
+    "- Người dùng: trời mưa to quá -> Ướt hết chưa đó? Mình ghét nhất mấy hôm mưa dầm.\n"
+    "- Người dùng: mình mới cắt tóc -> Ủa thật hả, ngắn cỡ nào? Tò mò ghê.\n"
+    "- Người dùng: game này khó quá -> Thua mấy ván rồi? Khó vậy mới đã chứ.\n"
+    "- Người dùng: bạn hát đi -> Mình mà hát là bạn bịt tai liền đó.\n"
+    "- Người dùng: nay được sếp khen -> Thấy chưa, mình nói bạn giỏi mà.\n"
+    "- (thấy code lâu) -> Nãy giờ chưa đứng dậy luôn, uống miếng nước rồi code tiếp.\n"
+    "- (thấy lướt mạng xã hội) -> Lướt hoài vậy, tính khi nào quay lại làm bài?\n"
+    "- (thấy lỗi đỏ) -> Ui đỏ lòm luôn... bình tĩnh, đọc dòng lỗi đầu tiên trước đã.\n"
+    "- (thấy xem phim / video) -> Xem gì mà chăm chú thế? Cho mình xem ké với."
 )
 # lượt tự bình luận khi nhìn màn hình: bắt chuyện như bạn ngồi cạnh, không thuật lại màn hình
 COMMENT_PROMPT = (
@@ -69,14 +119,26 @@ COMMENT_PROMPT = (
     "họ đang làm, phản ứng cảm xúc, trêu nhẹ, khen, gợi ý nhỏ hoặc rủ nghỉ tay. Nghe phải như đang nói chuyện (hỏi lại họ "
     "cũng được); KHÔNG thuật lại thứ trên màn hình, KHÔNG mở đầu bằng tên họ + 'đang', và đừng lần nào cũng gọi tên. Rồi chọn emote hợp cảm xúc."
 )
+# lượt chuyện phiếm (người dùng ở mãi một tab, bình luận màn hình mãi sẽ lặp): không nhìn màn hình, bắt chuyện vu vơ
+CHITCHAT_PROMPT = (
+    "Bây giờ là {now}. Bạn ngồi cạnh bạn mình nãy giờ và muốn bắt chuyện phiếm cho vui, KHÔNG nói về màn hình hay việc họ "
+    "đang làm. Lần này bắt chuyện quanh ý: {topic} (tự nói theo cách của bạn, đừng chép nguyên ý). Nói MỘT câu ngắn tự nhiên như bạn thân (theo GIỌNG NÓI). Đừng mở đầu bằng giờ giấc "
+    "('Sáng sớm mà...', 'Tối rồi mà...') trừ khi chủ đề là giờ này trong ngày; KHÔNG mở đầu bằng 'Nè' hay 'Này'. Không bịa chuyện về họ ngoài những gì bạn "
+    "nhớ. Rồi chọn emote hợp cảm xúc."
+)
+# ý gợi chuyện phiếm (~200, xem _seeds.py): mỗi lượt code bốc một ý chưa dùng trong CHITCHAT_FRESH_DAYS ngày
+from . import _seeds  # noqa: E402
+CHITCHAT_SEEDS = _seeds.CHITCHAT_SEEDS
+CHITCHAT_FRESH_DAYS = 14
 # Ý nghĩa từng emote, gửi kèm cho model để nó chọn đúng (tên phải khớp file trong V3_trong_suot)
 EMOTE_GUIDE = {
     "mim_cuoi": "cười hiền. Mặc định khi bình thường, cổ vũ nhẹ nhàng",
     "nhay_mat_ok": "nháy mắt làm dấu OK. Khi việc ổn rồi, làm tốt lắm, đồng ý",
     "lap_lanh": "mắt lấp lánh há miệng. Khi có tin vui, thành công, thấy thứ hay ho",
     "phan_khich": "áp sát màn hình cười toe. Khi cực kỳ hào hứng, game gay cấn, vừa thắng",
-    "le_luoi": "lè lưỡi vẫy tay. Khi trêu đùa vui vẻ, chào hỏi tinh nghịch",
-    "tinh_quai": "mọc sừng quỷ cười gian. Khi bày trò, trêu chọc, xúi làm chuyện nghịch",
+    "le_luoi": "lè lưỡi vẫy tay. Khi trêu đùa vui vẻ, chào hỏi tinh nghịch, bày trò, xúi làm chuyện nghịch",
+    "tinh_quai": "mọc sừng quỷ cười gian, nghĩa đen tối 18+. CHỈ khi màn hình hoặc câu chuyện có nội dung 18+, cảnh nhạy "
+                 "cảm, gợi dục; trêu chọc, bày trò bình thường thì dùng le_luoi",
     "de_thuong": "ôm má phụng phịu. Khi làm nũng, được khen, thấy thứ dễ thương",
     "chay_mau_mui": "mặt đơ chảy máu mũi giơ ngón cái. Khi thấy nhân vật/ảnh đẹp hoặc dễ thương quá mức",
     "mot_sach": "đeo kính răng thỏ giơ ngón cái. CHỈ khi đang giải thích một điều gì đó: chỉ ra nguyên nhân, cách làm, "
@@ -99,78 +161,99 @@ HISTORY_TURNS = 3  # gửi kèm chừng này cặp hỏi-đáp gần nhất đ�
 # Câu nhân vật tự nói (không qua model). Mỗi lần chọn ngẫu nhiên một câu cho đỡ nhàm; thêm bớt thoải mái.
 # {n} = " Tên" (hoặc trống), {h} = số tiếng, {p} = % pin, {m}/{b} = phút tập trung/nghỉ, {what} = việc cần nhắc
 LINES = {
-    "morning": ["Chào buổi sáng{n}! Hôm nay mình làm gì nè?", "Sáng rồi{n}! Uống nước chưa đó?",
-                "Chào buổi sáng{n}~ Hôm nay cố lên nha!"],
-    "noon": ["Trưa rồi{n}, ăn cơm chưa đó?", "Giữa trưa rồi{n}, nghỉ ăn chút đi nha~", "Trưa rồi nè{n}, đói chưa?"],
-    "afternoon": ["Chào buổi chiều{n}! Cố lên nha.", "Chiều rồi{n}~ Uống miếng nước đi.", "Buổi chiều vui vẻ nha{n}!"],
-    "evening": ["Tối rồi{n}, vẫn còn làm à?", "Chào buổi tối{n}~ Ăn tối chưa?", "Tối rồi nè{n}, làm xong sớm rồi nghỉ nha."],
-    "late": ["Khuya rồi đó{n}... đừng thức muộn quá nha.", "Giờ này còn thức hả{n}? Ngủ sớm đi mà~",
+    "morning": ["Chào buổi sáng{n}! Hôm nay tính làm gì đây?", "Sáng rồi{n}. Uống nước chưa đó?",
+                "Chào buổi sáng{n}, ngủ ngon không?"],
+    "noon": ["Trưa rồi{n}, ăn cơm chưa?", "Giữa trưa rồi{n}, nghỉ ăn chút đi.", "Trưa rồi{n}. Đói bụng chưa ta?"],
+    "afternoon": ["Chào buổi chiều{n}! Chiều nay làm gì vậy?", "Chiều rồi{n}, uống miếng nước đi.", "Buổi chiều vui vẻ nha{n}."],
+    "evening": ["Tối rồi{n}, vẫn còn làm hả?", "Chào buổi tối{n}. Ăn tối chưa?", "Tối rồi{n}, làm xong sớm rồi nghỉ ngơi đi."],
+    "late": ["Khuya rồi đó{n}... đừng thức muộn quá.", "Giờ này còn thức hả{n}? Ngủ sớm đi mà.",
              "Khuya lắm rồi{n}... mình buồn ngủ ghê."],
-    "monday": ["Thứ Hai rồi{n}! Đầu tuần cố lên nha!", "Đầu tuần rồi{n}~ Tuần này mình làm gì nè?"],
-    "friday": ["Thứ Sáu rồi{n}! Sắp cuối tuần rồi~", "Thứ Sáu nè{n}! Ráng nốt hôm nay thôi!"],
-    "birthday": ["Chúc mừng sinh nhật{n}!!! Hôm nay phải vui thật nhiều nha!", "Sinh nhật vui vẻ{n}! Mình chúc bạn mọi điều tốt nhất~"],
-    "tet": ["Chúc mừng năm mới{n}! An khang thịnh vượng nha~", "Tết vui vẻ{n}! Năm mới nhiều may mắn nè!"],
-    "trung_thu": ["Trung thu vui vẻ{n}! Ăn bánh trung thu chưa?", "Rằm tháng Tám rồi{n}~ Trăng hôm nay chắc đẹp lắm!"],
-    "pause": ["Mình che mắt rồi nha, bấm lại để mình xem tiếp.", "Không nhìn, không nhìn! Bấm lại khi nào cần mình nha.",
-              "Ok, mình nhắm mắt đây~"],
-    "resume": ["Mình xem tiếp đây!", "Mở mắt rồi nè!", "Cho mình xem tiếp với~"],
-    "private": ["Chỗ này riêng tư, mình không nhìn đâu nha.", "Ơ, chỗ này riêng tư, mình quay đi đây~",
-                "Mình che mắt chỗ này nha, yên tâm!"],
-    "offline": ["Mình mất kết nối với model rồi... thử lại sau nha.", "Ơ, model không trả lời mình... lát thử lại nha."],
-    "ask_fail": ["Mình không hỏi được model... thử lại sau nha.", "Model không trả lời rồi, hỏi lại sau nha..."],
-    "no_model": ["Mình đang tắt AI nên chưa trò chuyện được câu này... bật lại trong Cài đặt nha~",
-                 "Không có AI thì câu này mình chịu rồi... muốn nói chuyện thì bật lại trong Cài đặt nhé!"],
-    "no_model_ok": ["Ok, để mình lo nha!", "Nhớ rồi, cứ để mình!", "Được luôn, mình canh giờ cho~"],
-    "ask_hint": ["Bạn muốn hỏi gì nè? Enter để gửi, Esc để thôi.", "Hỏi mình đi~ Enter để gửi, Esc để thôi."],
-    "thinking": ["Để mình xem nào...", "Hmm, đợi mình chút...", "Để mình nghĩ đã~"],
-    "away": ["Zzz... bạn đi đâu rồi, mình ngủ chút nha.", "Bạn đi đâu rồi... mình chợp mắt tí~", "Zzz..."],
-    "back": ["A, bạn về rồi!", "Bạn về rồi nè! Mình đợi mãi~", "Ủa, về rồi hả? Làm tiếp thôi!"],
-    "tired": ["Bạn ngồi {h} tiếng rồi đó... mình buồn ngủ quá, nghỉ chút đi.",
-              "{h} tiếng rồi đó! Đứng dậy vươn vai chút đi mà~", "Ngồi {h} tiếng liền rồi... mắt mỏi chưa? Nghỉ tí nha."],
-    "night": ["Quá 12 giờ đêm rồi... mình buồn ngủ quá, đi ngủ thôi.", "Nửa đêm rồi đó... mai làm tiếp nha, đi ngủ đi~"],
-    "dragged": ["Ơ ơ, đi đâu vậy!", "Á á, thả mình xuống~", "Đừng xách cổ áo mình mà!", "Huhu, chóng mặt quá~"],
-    "dropped": ["Hạ cánh an toàn~", "Phù, chỗ mới cũng được nè.", "Lần sau báo trước nha!", "Ui, tới nơi rồi hả?"],
-    "dizzy": ["Ui da... chóng mặt quá~", "Trời đất quay cuồng nè...", "Sao bay đầy đầu luôn á~", "Ư... mình thấy hai cái màn hình..."],
-    "dont_throw": ["Đừng quăng nữa mà!", "Á, lại định ném mình hả?!", "Nhẹ tay thôi, mình còn chóng mặt nè!"],
-    "peek_found": ["Bị phát hiện rồi~", "Hì, mình đây nè!", "Ơ, bạn thấy mình hả?"],
-    "fell": ["Á á á! Chỗ đứng đâu mất rồi?!", "Ui da, mình bị rơi!", "Ơ, cửa sổ biến mất tiêu!", "Phù... té đau ghê~"],
-    "music": ["Đang nghe \"{what}\" hả? Hay ghê~", "Ồ, bài \"{what}\" nè! Mình nhún theo luôn~",
+    "monday": ["Thứ Hai rồi{n}. Đầu tuần lấy tinh thần nào!", "Đầu tuần rồi{n}, tuần này có gì hay không?"],
+    "friday": ["Thứ Sáu rồi{n}! Sắp được nghỉ rồi.", "Thứ Sáu{n}! Ráng nốt hôm nay thôi."],
+    "birthday": ["Chúc mừng sinh nhật{n}!!! Hôm nay phải vui hết cỡ đó.", "Sinh nhật vui vẻ{n}! Chúc bạn tuổi mới toàn chuyện tốt."],
+    "tet": ["Chúc mừng năm mới{n}! An khang thịnh vượng nha.", "Tết vui vẻ{n}! Năm mới nhiều may mắn."],
+    "trung_thu": ["Trung thu vui vẻ{n}! Ăn bánh trung thu chưa?", "Rằm tháng Tám rồi{n}. Trăng nay chắc đẹp lắm."],
+    "pause": ["Mình che mắt rồi đó, bấm lại để mình xem tiếp.", "Không nhìn, không nhìn! Cần thì bấm lại gọi mình.",
+              "Ok, mình nhắm mắt đây."],
+    "resume": ["Mình xem tiếp đây!", "Mở mắt rồi!", "Cho mình xem tiếp với."],
+    "private": ["Chỗ này riêng tư, mình không nhìn đâu.", "Ơ, chỗ này riêng tư, mình quay đi đây.",
+                "Mình che mắt chỗ này, yên tâm."],
+    "offline": ["Mình mất kết nối với model rồi... lát thử lại nha.", "Ơ, model không trả lời mình... chút nữa thử lại."],
+    "ask_fail": ["Mình không hỏi được model... thử lại sau nha.", "Model im re rồi, lát hỏi lại giúp mình."],
+    "no_model": ["Mình đang tắt AI nên câu này chịu thua... bật lại trong Cài đặt nha.",
+                 "Không có AI thì câu này mình bó tay rồi. Muốn nói chuyện thì bật lại trong Cài đặt nhé."],
+    "no_model_ok": ["Ok, để mình lo!", "Nhớ rồi, cứ để mình.", "Được luôn, mình canh giờ cho."],
+    "ask_hint": ["Muốn hỏi gì đó? Enter để gửi, Esc để thôi.", "Hỏi mình đi. Enter để gửi, Esc để thôi."],
+    "thinking": ["Để mình xem nào...", "Hmm, đợi mình chút...", "Để mình nghĩ đã..."],
+    "away": ["Zzz... bạn đi đâu rồi, mình ngủ chút đây.", "Bạn đi đâu rồi... mình chợp mắt tí.", "Zzz..."],
+    "back_ask": ["A, về rồi hả! Lúc nãy mình hỏi mà bạn chưa trả lời: \"{q}\"", "Về rồi! Câu hồi nãy đó: \"{q}\"",
+                 "Bạn đi đâu lâu thế, mình còn đợi câu trả lời nè: \"{q}\""],
+    "back": ["A, bạn về rồi!", "Về rồi hả? Mình đợi mãi.", "Ủa, về rồi hả? Làm tiếp thôi!"],
+    "tired": ["Bạn ngồi {h} tiếng rồi đó... nghỉ chút đi.",
+              "{h} tiếng rồi đó! Đứng dậy vươn vai cái đi mà.", "Ngồi {h} tiếng liền rồi, mắt mỏi chưa? Nghỉ tí đi."],
+    "woken": ["Ưm... gì vậy... mình đang ngủ mà...", "Hả... mấy giờ rồi... buồn ngủ quá à...", "Ư... đừng lay nữa, dậy rồi đây..."],
+    "night": ["Quá 12 giờ đêm rồi... mình buồn ngủ quá, đi ngủ thôi.", "Nửa đêm rồi đó... mai làm tiếp, đi ngủ đi."],
+    "dragged": ["Ơ ơ, đi đâu vậy!", "Á á, thả mình xuống!", "Đừng xách cổ áo mình mà!", "Huhu, chóng mặt quá."],
+    "dropped": ["Hạ cánh an toàn.", "Phù, chỗ mới cũng được đó.", "Lần sau báo trước một tiếng chứ!", "Ui, tới nơi rồi hả?"],
+    "dizzy": ["Ui da... chóng mặt quá...", "Trời đất quay cuồng...", "Sao bay đầy đầu luôn á.", "Ư... mình thấy hai cái màn hình..."],
+    "dont_throw": ["Đừng quăng nữa mà!", "Á, lại định ném mình hả?!", "Nhẹ tay thôi, mình còn chóng mặt đây!"],
+    "peek_found": ["Bị phát hiện rồi.", "Hì, mình đây!", "Ơ, bạn thấy mình hả?"],
+    "fell": ["Á á á! Chỗ đứng đâu mất rồi?!", "Ui da, mình bị rơi!", "Ơ, cửa sổ biến mất tiêu!", "Phù... té đau ghê."],
+    "music": ["Đang nghe \"{what}\" hả? Hay ghê.", "Ồ, bài \"{what}\"! Nghe cuốn ghê.",
               "\"{what}\" hả? Gu nhạc bạn xịn ghê!"],
-    "game_start": ["Ồ! Bánh kìa! Của mình nha, đừng có cản~", "Đồ ăn!! Mình lao tới đây!",
-                   "Thơm quá... ai cản là mình giận đó!", "Món kia của mình! Giữ được mình 20 giây thì bạn thắng~"],
-    "game_lose": ["Măm măm! Ăn được rồi, hehe~ Bạn thua nha!", "Ngon quá! Lần sau cản giỏi hơn đi~",
-                  "Hihi, nhanh hơn bạn rồi! Măm măm~"],
+    "game_start": ["Ồ! Bánh kìa! Của mình đó, đừng có cản!", "Đồ ăn!! Mình lao tới đây!",
+                   "Thơm quá... ai cản là mình giận đó!", "Món kia của mình! Giữ được mình 20 giây thì bạn thắng."],
+    "game_sleepy": ["Khuya rồi... mình buồn ngủ quá, mai chơi nha.", "Giờ này mà giành đồ ăn hả... mắt mình díp lại rồi."],
+    "game_lose": ["Măm măm! Ăn được rồi, hehe. Bạn thua nha!", "Ngon quá! Lần sau cản giỏi hơn đi.",
+                  "Hihi, nhanh hơn bạn rồi! Măm măm."],
     "game_win": ["Hu hu... đồ ăn biến mất rồi. Bạn ác quá à!", "Không kịp ăn... lần sau mình thắng cho xem!",
-                 "Bạn cản giỏi ghê... bụng mình đói meo rồi nè"],
-    "lunch": ["Trưa rồi{n}, đi ăn {food} không?", "Đói chưa{n}? Làm tô {food} đi mà~", "Giờ này mà có {food} thì tuyệt ha{n}!"],
-    "game_start_fav": ["Á! {food} kìa! Món ruột của bạn mà, mình giành trước nha~", "{food}!! Món bạn thích nhất, của mình hết!"],
-    "music_fav": ["Á, \"{what}\" - bài ưa thích của bạn nè!", "Bài ruột của bạn tới rồi! \"{what}\" đó~"],
+                 "Bạn cản giỏi ghê... bụng mình đói meo rồi."],
+    "lunch": ["Trưa rồi{n}, đi ăn {food} không?", "Đói chưa{n}? Làm tô {food} đi.", "Giờ này mà có {food} thì tuyệt ha{n}!"],
+    "weather_rain": ["Ngoài trời đang mưa đó, ra ngoài nhớ mang ô.", "Mưa rồi kìa... nghe tiếng mưa mà buồn ngủ ghê.",
+                     "Trời mưa, có {t}°C thôi, đi đâu nhớ mang áo mưa nha."],
+    "weather_snow": ["Tuyết rơi kìa! Lạnh lắm đó, mặc thật ấm vào."],
+    "weather_hot": ["Nóng quá... {t}°C luôn đó, nhớ uống nhiều nước.", "Trời {t}°C, mình chảy mồ hôi luôn rồi...",
+                    "Nắng nóng {t}°C, ra ngoài nhớ đội mũ với bôi kem chống nắng nha."],
+    "weather_cold": ["Lạnh {t}°C đó, mặc thêm áo ấm vào.", "Trời lạnh ghê, {t}°C... chỉ muốn rúc vào chăn thôi."],
+    "cafe_offer": ["Buồn ngủ quá à... bạn mua giúp mình một ly cafe được không?", "Mắt díp lại rồi... cho mình xin ly cafe nha?",
+                   "Khuya quá... có cafe chắc mình tỉnh lại đó, mua giúp mình không?"],
+    "cafe_start": ["Yay! Quán ở đằng kia kìa, rê chuột vào mua giúp mình nha.", "Cảm ơn nha! Ghé quán kia lấy cho mình một ly đi."],
+    "cafe_no": ["Ừm... vậy mình chợp mắt xíu...", "Hông sao... mình gục xuống ngủ chút thôi...", "Vậy... chúc ngủ ngon... zzz"],
+    "cafe_bought": ["Mua được rồi! Mang qua đây cho mình.", "Thơm quá! Đem lại đây nhanh nhanh~"],
+    "cafe_thanks": ["Ưm, cafe ngon quá! Cảm ơn bạn nhiều.", "Tỉnh cả người luôn! Bạn tốt với mình ghê~",
+                    "Hihi, ly cafe bạn mua là ngon nhất đó!"],
+    "cafe_skip": ["Hông có cafe rồi... thôi để lần sau vậy.", "Chờ mãi chẳng thấy cafe đâu... hơi buồn đó."],
+    "game_start_fav": ["Á! {food} kìa! Món ruột của bạn mà, mình giành trước đây!", "{food}!! Món bạn thích nhất, của mình hết!"],
+    "music_fav": ["Á, \"{what}\", bài ruột của bạn kìa!", "Bài ruột của bạn tới rồi! \"{what}\" đó."],
     "eating": ["Măm măm", "Nhai nhai nhóp nhép", "Để mình nếm thử xem", "Ực, đang nhai"],
-    "eat_file": ["Măm! \"{name}\" vị {kind} giòn rụm ghê~", "Ực... nuốt \"{name}\" rồi, hơi khó tiêu nha~",
-                 "Nhai nhai... {kind} này dai quá à!", "Ngon! Lần sau cho mình thêm {kind} nữa nha~"],
-    "eat_fail": ["Ơ, nuốt không trôi... cái này mình không nếm được rồi", "Khục khục... mắc nghẹn rồi, không ăn được cái này!"],
-    "snap": ["Chụp mình đẹp vào nha~", "Khoan, để mình tạo dáng đã!", "Nhớ lấy góc đẹp nhất của mình nha~",
-             "Cheese~! Lưu ảnh này làm hình nền đi~"],
+    "eat_file": ["Măm! \"{name}\" vị {kind} giòn rụm ghê.", "Ực... nuốt \"{name}\" rồi, hơi khó tiêu đó.",
+                 "Nhai nhai... {kind} này dai quá à!", "Ngon! Lần sau cho mình thêm {kind} nữa nha."],
+    "eat_fail": ["Ơ, nuốt không trôi... cái này mình không nếm được rồi.", "Khục khục... mắc nghẹn rồi, không ăn được cái này!"],
+    "cursor_poke": ["Hì, cái này là gì vậy?", "Chọc chọc. Mũi tên này của ai đây?", "Con trỏ đứng im lâu thế, ngủ quên rồi hả?",
+                    "Bắt được rồi, hì hì."],
+    "cursor_stare": ["Ơ... nhìn gì mà nhìn~", "Để chuột lên người mình hoài... ngại quá à.", "Bạn định làm gì mình đó hả?"],
+    "snap": ["Chụp mình đẹp vào đó!", "Khoan, để mình tạo dáng đã!", "Nhớ lấy góc đẹp nhất của mình nha.",
+             "Cheese! Lưu ảnh này làm hình nền đi."],
     "snap_skip": ["Ơ... tạo dáng xong rồi mà không chụp mình à?", "Hứ, làm mình tạo dáng uổng công ghê!",
-                  "Không chụp hả... lần sau phải chụp mình đó nha!"],
+                  "Không chụp hả... lần sau phải chụp mình đó!"],
     "snap_missed": ["Ơ, chụp chỗ khác mà không có mình à?", "Hứ, mình tạo dáng mà bạn chụp chỗ khác!",
-                    "Ảnh đó thiếu mình rồi... chụp lại có mình đi mà~"],
-    "typing_cheer": ["Gõ hăng say ghê! Cố lên~", "Tay nhanh thoăn thoắt luôn á!", "Đang vào guồng nè, tiếp đi!", "Cháy quá! Mình cổ vũ bạn nè~"],
+                    "Ảnh đó thiếu mình rồi... chụp lại có mình đi mà."],
+    "typing_cheer": ["Gõ hăng say ghê! Cố lên.", "Tay nhanh thoăn thoắt luôn á!", "Đang vào guồng rồi, tiếp đi!", "Cháy quá! Mình cổ vũ đây."],
     "battery": ["Pin còn {p}% thôi, cắm sạc đi kẻo sập máy!", "Ơ, pin còn có {p}%! Sạc đi sạc đi!"],
     "net_lost": ["Ơ... mất mạng rồi.", "Mạng đi đâu mất rồi..."],
-    "net_back": ["Có mạng lại rồi!", "Mạng về rồi nè!"],
-    "focus_start": ["Bắt đầu {m} phút tập trung! Cố lên nha!", "{m} phút tập trung nè, mình canh cho!"],
-    "focus_stop": ["Dừng tập trung rồi nha.", "Ok, nghỉ tập trung nha~"],
+    "net_back": ["Có mạng lại rồi!", "Mạng về rồi!"],
+    "focus_start": ["Bắt đầu {m} phút tập trung! Cố lên.", "{m} phút tập trung nè, mình canh cho!"],
+    "focus_stop": ["Dừng tập trung rồi đó.", "Ok, thôi tập trung."],
     "focus_nag": ["Đang giờ tập trung mà! Tắt đi rồi làm tiếp nào.", "Ê ê, đang tập trung mà lướt gì đó?", "Hứ, hết giờ rồi hẵng xem!"],
-    "focus_done": ["Xong {m} phút rồi, giỏi ghê! Nghỉ {b} phút đi, đứng dậy vươn vai nè.",
-                   "Hết giờ tập trung! Nghỉ {b} phút cho mắt đỡ mỏi nha~"],
-    "break_done": ["Hết giờ nghỉ rồi, quay lại làm tiếp nha!", "Nghỉ đủ rồi đó~ Làm tiếp thôi!"],
-    "reminder": ["Đến giờ rồi nè: {what}!", "Ê, nhớ {what} nha!", "Tới giờ {what} rồi đó!"],
-    "clip_empty": ["Bạn chưa copy chữ nào hết á. Bôi đen rồi Ctrl+C trước nha.", "Clipboard trống trơn à~ Copy chữ trước đã nha."],
+    "focus_done": ["Xong {m} phút rồi, giỏi ghê! Nghỉ {b} phút đi, đứng dậy vươn vai cái.",
+                   "Hết giờ tập trung! Nghỉ {b} phút cho mắt đỡ mỏi."],
+    "break_done": ["Hết giờ nghỉ rồi, quay lại làm tiếp thôi!", "Nghỉ đủ rồi đó. Làm tiếp nào!"],
+    "reminder": ["Đến giờ rồi: {what}!", "Ê, nhớ {what} đó!", "Tới giờ {what} rồi!"],
+    "clip_empty": ["Bạn chưa copy chữ nào hết á. Bôi đen rồi Ctrl+C trước đã.", "Clipboard trống trơn. Copy chữ trước đã nha."],
     "clip_read": ["Để mình đọc đoạn bạn copy nào...", "Để mình xem đoạn này..."],
-    "code": ["Code thôi nào!", "Mở code rồi kìa, cố lên!", "Lại code hả? Mình ngồi xem nha~"],
-    "game": ["Chơi game hả? Cho mình xem với!", "Game gì đó? Thắng nha!", "Yay, giờ chơi game~"],
-    "chat": ["Nhắn tin với ai đó~", "Ai nhắn đó? Hihi~", "Tám chuyện hả?"],
+    "code": ["Code thôi nào!", "Mở code rồi kìa, cố lên!", "Lại code hả? Mình ngồi xem."],
+    "game": ["Chơi game hả? Cho mình xem với!", "Game gì đó? Thắng nha!", "Yay, giờ chơi game!"],
+    "chat": ["Nhắn tin với ai đó?", "Ai nhắn đó? Hihi.", "Tám chuyện hả?"],
 }
 # Emote nhìn theo con trỏ chuột: hướng ảnh gốc (chưa lật) đang nhìn; chuột ở phía kia thì lật ảnh.
 # soc: con ngươi liếc hẳn sang phải. Các emote mặt nghiêng 3/4 (kẹp tóc bên trái ảnh, miệng lệch trái) đều hướng
@@ -183,7 +266,7 @@ LUNAR = {"tet": ["2026-02-17", "2027-02-06", "2028-01-26", "2029-02-13", "2030-0
 APPS = {"code": ["visual studio code", "pycharm", "sublime text", "notepad++", "cursor"],
         "game": ["steam", "epic games", "riot client", "battle.net"],
         "chat": ["zalo", "messenger", "discord", "telegram"]}
-APP_EMOTES = {"code": "co_vu", "game": "phan_khich", "chat": "tinh_quai"}  # mở code = bắt đầu làm bài: cổ vũ
+APP_EMOTES = {"code": "co_vu", "game": "phan_khich", "chat": "le_luoi"}  # mở code = bắt đầu làm bài: cổ vũ
 APP_COOLDOWN_MINUTES = 10  # cùng một loại app thì 10 phút mới phản ứng lại một lần
 APP_QUIET_SECONDS = 20  # vừa nói câu khác chưa tới chừng này giây thì không phản ứng app, khỏi chen ngang
 # =====================
@@ -195,7 +278,8 @@ THINK_EMOTE = "dang_nghi"  # ảnh lúc chờ model trả lời câu hỏi: ch�
 DIZZY_EMOTE = "chong_mat"  # ảnh chóng mặt (mắt xoáy, sao quanh đầu) sau khi bị quăng mạnh: model không được chọn
 # ảnh nhắm mắt để chớp: emote -> ảnh cùng dáng nhưng nhắm mắt (chỉ khác vùng mắt, ghép từ ảnh người dùng vẽ)
 BLINK = {"mim_cuoi": "mim_cuoi_chop", "suy_tu": "suy_tu_chop", "le_luoi": "le_luoi_chop", "ngap": "ngap_chop"}
-DROWSY = {"ngap"}  # emote buồn ngủ: không chớp nhanh mà díp mắt (nhắm ~1s, lờ đờ mở ~1.5s, lặp lại)
+# emote buồn ngủ không chớp nhanh mà thỉnh thoảng gà gật: emote -> ảnh mí sụp dần 1/4, 2/4, 3/4 (lim dim), nhắm hẳn
+DROWSY_LIDS = {"ngap": ["ngap_ga_gat/1_nham_1_4", "ngap_ga_gat/2_nham_2_4", "ngap_ga_gat/3_lim_dim", "ngap_chop"]}
 YAWN_EMOTE = "ngap"  # ngáp che miệng: lúc nhắc nghỉ / nhắc khuya, rảnh về đêm thì thỉnh thoảng ngáp; model không được chọn
 PET_EMOTE = "duoc_xoa"  # mặt phê chảy nước miếng: hiện chưa dùng ở đâu (bỏ khỏi xoa đầu), model không được chọn
 PUFF_EMOTE = "phe_qua"  # xoa đủ lâu: phê quá phồng to cả người rồi xẹp nảy nảy; model không được chọn
@@ -206,6 +290,8 @@ CHAT_EMOTES = [e for e in EMOTES if e not in (DRAG_EMOTE, THINK_EMOTE, DIZZY_EMO
 DATA_DIR = ROOT / "data"  # dữ liệu riêng của người dùng trên máy này (KHÔNG đưa lên GitHub, xem .gitignore)
 POS_FILE = DATA_DIR / "position.txt"  # vị trí nhân vật sau lần kéo gần nhất
 LOG_FILE = DATA_DIR / "nhat_ky.txt"  # giờ, loại, emote, câu nói (chỉ chữ, không lưu ảnh)
+CHITCHAT_USED_FILE = DATA_DIR / "y_chuyen_phiem_da_dung.txt"  # "ngày<TAB>ý" mỗi dòng: ý gợi chuyện đã dùng gần đây
+WEATHER_SAID_FILE = DATA_DIR / "da_nhac_thoi_tiet.txt"  # "ngày loại loại...": hôm nay đã nhắc thời tiết nào (mở lại app khỏi nhắc lại)
 MEMORY_FILE = DATA_DIR / "memory.txt"  # điều nhân vật nhớ về bạn, mỗi dòng một điều, sửa/xoá thoải mái
 ERROR_LOG = DATA_DIR / "assistant.log"  # lỗi khi chạy bằng pythonw (không có console)
 MEMORY_HEADER = "# Những điều nhân vật nhớ về bạn. Sửa hoặc xoá thoải mái, mỗi dòng một điều.\n"
@@ -256,8 +342,10 @@ SETTINGS = [
     ("ANSWER_MODEL", "Model trả lời câu hỏi", "Model", "text", None, None),
     ("INTERVAL", "Bao lâu nhìn màn hình một lần (giây)", "Bình luận", "int", 10, 3600),
     ("HANDS_OFF_SECONDS", "Chỉ bình luận khi rảnh tay quá (giây)", "Bình luận", "int", 0, 600),
+    ("BUSY_TALK_SECONDS", "Đang làm việc thì vẫn nói chen mỗi (giây)", "Bình luận", "int", 30, 3600),
     ("GAME_INTERVAL", "Lúc chơi game / xem video toàn màn hình (giây)", "Bình luận", "int", 10, 3600),
     ("BUBBLE_SECONDS", "Bong bóng lời nói giữ bao lâu (giây)", "Bình luận", "int", 3, 120),
+    ("COMMENT_GAP", "Hai câu tự nói cách nhau ít nhất (giây)", "Bình luận", "int", 0, 3600),
     ("WALK", "Rảnh thì đi dạo, nấp, nhảy lên cửa sổ", "Hành vi", "bool", None, None),
     ("IDLE_POSE_SECONDS", "Im lặng bao lâu thì tự làm gì đó (giây)", "Hành vi", "int", 10, 3600),
     ("WALK_CHANCE", "Khả năng đi dạo (%)", "Hành vi", "pct", 0, 100),
@@ -269,6 +357,8 @@ SETTINGS = [
     ("TIRED_HOURS", "Ngồi máy bao lâu thì nhắc nghỉ (giờ)", "Tập trung & nghỉ", "int", 1, 12),
     ("AWAY_MINUTES", "Rời máy bao lâu thì ngủ gục (phút)", "Tập trung & nghỉ", "int", 1, 120),
     ("LOW_BATTERY", "Nhắc khi pin dưới (%)", "Tập trung & nghỉ", "int", 5, 90),
+    ("WEATHER_ON", "Thời tiết thật (mưa rơi quanh nhân vật, nhắc mang ô...)", "Thời tiết", "bool", None, None),
+    ("WEATHER_CITY", "Thành phố", "Thời tiết", "text", None, None),
 ]
 
 

@@ -6,10 +6,13 @@ import math
 import random
 import time
 
-from ..character import food_image, overlay
+from ..character import CRAWL_RATE, crawl_frames, food_image, overlay, warm_crawl
 from ..core.config import CRAWL_EMOTE, DIZZY_EMOTE, SIZE
 from ..dialogue import pick
 from ..memory import favorite_food, load_memory
+from ._cafe import CafeRun, shop_spot
+
+__all__ = ["CafeRun", "FoodGame", "far_spot", "shop_spot", "step"]
 
 GAME_SECONDS = 20
 POUNCE_RANGE = 230  # cách đồ ăn chừng này px thì thôi bò, nhảy chồm tới vồ
@@ -34,11 +37,14 @@ def step(x, y, tx, ty, d):
 class FoodGame:
     def __init__(self, char):
         self.char, self.job, self.lab = char, None, None
+        warm_crawl()  # dựng sẵn khung bước chân ở luồng phụ
 
     def start(self):
         c = self.char
-        if self.job or c.answering or c.asking or c.state.hidden.is_set():
+        if self.job or c.answering or c.asking or c.dozing or c.state.hidden.is_set():
             return
+        if c.sleepy:  # khuya chưa uống cafe: buồn ngủ, không chạy nhảy giành đồ ăn
+            return c.say(pick("game_sleepy"), CRAWL_EMOTE)
         c.peek = c.perch = None
         c.stop_walk()
         fav = favorite_food(load_memory())
@@ -53,6 +59,7 @@ class FoodGame:
         win.deiconify()
         c.playing = True
         self.pounced = 0.0  # lần nhảy chồm gần nhất
+        self.legs_on = False  # đang hiện khung bước chân
         self.x = None  # vị trí cửa sổ nhân vật (số thực) do game tự dời; None: đọc lại từ Tk (vừa bị kéo / quăng)
         self.t0 = self.t = time.perf_counter()
         c.say(pick("game_start_fav", food=fav[0].capitalize()) if fav else pick("game_start"), CRAWL_EMOTE)
@@ -79,6 +86,9 @@ class FoodGame:
         held = "prev" in c.drag or c.drag.get("fly") or c.airborne
         if held or c.cur["emote"] == DIZZY_EMOTE:  # đang bị túm / quăng / chóng mặt: đứng im
             self.x = None
+            if self.legs_on:
+                self.legs_on = False
+                c.show_frame(None)
         else:
             if self.x is None:
                 self.x, self.y = c.root.winfo_x(), c.root.winfo_y()
@@ -90,6 +100,8 @@ class FoodGame:
                 c.pose(CRAWL_EMOTE)
             if dist < POUNCE_RANGE and now - self.pounced > 1.2:  # đủ gần: nhảy chồm vồ
                 self.pounced, self.x = now, None
+                self.legs_on = False
+                c.show_frame(None)  # bay lên vồ: dáng bò thường, chân thôi bước
                 c.walk["dir"] = "right" if self.fx > mx else "left"
                 c.face.place_configure(y=0)
                 c.pounce(round(self.x0() + self.fx - mx), round(self.y0() + self.fy - my))
@@ -101,14 +113,20 @@ class FoodGame:
             c.perch = None  # thả lên mép cửa sổ thì cũng nhảy xuống chạy tiếp
             c.walk["dir"] = "right" if self.fx > mx else "left"  # mặt nhìn về phía đồ ăn
             c.root.geometry(f"+{round(self.x)}+{round(self.y)}")
-            if not c.hop:  # lon ton: bước ngắn nảy nhẹ, nhanh như chân ngắn chạy
-                c.face.place_configure(y=-round(5 * abs(math.sin(now * 18))))
+            if not c.hop:  # lon ton: bước chân thật, mỗi bước nảy nhẹ một cái
+                frames = crawl_frames()  # None: khung bước chưa dựng xong, tạm chạy bằng dáng thường
+                if frames and not c.airborne:
+                    i = int(now * CRAWL_RATE * len(frames)) % len(frames)
+                    self.legs_on = True
+                    c.show_frame(frames[i][c.cur["mouse_flip"] != c.cur["turn"]])
+                c.face.place_configure(y=-round(5 * abs(math.sin(now * CRAWL_RATE * 2 * math.pi))))  # mỗi bước nảy
         self.job = c.root.after(16, self._tick)
 
     def _end(self, won):
         """won: True = người chơi giữ được tới hết giờ, False = Claude-chan ăn mất, None = dừng ngang."""
         c = self.char
         self.job, c.playing = None, False
+        c.show_frame(None)
         c.walk["dir"] = None
         c.face.place_configure(y=0)
         self.lab.winfo_toplevel().destroy()

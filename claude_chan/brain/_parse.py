@@ -24,6 +24,9 @@ _PRONOUNS = [(re.compile(r"\b(tao|tớ|tôi)\b", re.IGNORECASE), "mình"),
              (re.compile(r"\bem(?= (thấy|nghĩ|cũng|là|sẽ|muốn|nhớ|biết|hiểu|tin|đang|vừa|thích)\b)", re.IGNORECASE), "mình")]
 
 
+_FIELDS = re.compile(r"\b(loi_noi|hoat_dong|ghi_nho|giai_thich|nhac_phut|nhac_viec|tap_trung_phut)\b")
+
+
 def fix_pronouns(line):
     """Đổi cách xưng hô lệch về "mình" (Claude-chan) và "bạn" (người dùng), giữ chữ hoa đầu câu."""
     for pattern, word in _PRONOUNS:
@@ -31,12 +34,83 @@ def fix_pronouns(line):
     return line
 
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
+
+
 def clean(line):
     """Bỏ tên emote / mã emoji khỏi lời nói, gộp khoảng trắng thừa, bỏ dấu cách đứng trước dấu câu; tiếng Việt thì sửa
     luôn xưng hô cho đúng "mình" - "bạn"."""
-    line = " ".join(_EMOTE_TAG.sub(" ", line).split())
+    line = _EMOJI.sub("", line)  # bong bóng chữ Tk hiện emoji thành ô vuông / đen trắng, lại nghe như máy: bỏ
+    line = " ".join(_FIELDS.sub(" ", _EMOTE_TAG.sub(" ", line)).split())  # tên trường JSON lọt vào câu nói
     line = re.sub(r"\s+([.,!?~])", r"\1", line)
     return fix_pronouns(line) if LANGUAGE == "vi" else line
+
+
+# câu tự bình luận vô lý hay gặp: tả mặt / biểu cảm người dùng (không có camera), hứa làm việc ngoài đời
+IMPLAUSIBLE = re.compile(
+    r"mặt (của )?bạn|khuôn mặt|biểu cảm (của )?bạn|ánh mắt (của )?bạn|thấy bạn (cười|nhăn|khóc|ngáp|mỉm|cau|nhíu)"
+    r"|(?<!giá mà )mình (?:(?:sẽ|đi|để|nên|phải|muốn) )*(pha|nấu|mang|mua|lấy|rót) (cho bạn )?(trà|nước|cà phê|cơm|mì|đồ ăn|thuốc|bánh)"
+    r"|(đi|cùng) uống thuốc|ăn cùng bạn|đi ăn cùng"
+    r"|your face|your expression|i can see you|(?<!wish )i'?ll (make|bring|cook) you", re.IGNORECASE)
+
+
+def implausible(line):
+    """Câu có điều nhân vật không thể biết / làm (thấy mặt người dùng, pha trà cho họ...)."""
+    return bool(IMPLAUSIBLE.search(line))
+
+
+# chắc chắn là hỏi kiến thức / nhờ làm việc, dù câu có "bạn", "mình"
+KNOWLEDGE = re.compile(
+    r"giải thích|nghĩa là|có nghĩa|nghĩa của|định nghĩa|khác nhau|khác gì|so sánh|hướng dẫn|công thức|thuật toán"
+    r"|cách (?:làm|dùng|sửa|cài|viết|tính|học|nấu|chữa|khắc phục|để)|làm (?:sao|thế nào|cách nào) để|cho (?:mình|tớ|em|tôi) hỏi"
+    r"|\bdịch\b(?! bệnh)|(?<!xin )\blỗi\b|\b(?:đoạn|dòng|viết) code\b|\bcode (?:này|kia|python|js|java|c\+\+|html|css)\b"
+    r"|tóm tắt|liệt kê|ví dụ về|hoạt động (?:ra sao|thế nào|như thế nào)|phát minh|ai (?:đã )?(?:tạo|viết|là người)"
+    r"|\bwhat (?:is|are|does|do)\b|\bhow (?:to|does|do i|can i|should i)\b|explain|meaning|difference|translate",
+    re.IGNORECASE)
+# câu hỏi chung chung: là kiến thức nếu hỏi về sự vật ("tại sao trời xanh"), là tán gẫu nếu hỏi về hai đứa ("sao bạn buồn")
+ASKING = re.compile(r"là gì|là ai|tại sao|vì sao|sao lại|ra sao|như thế nào|làm thế nào|làm sao|bao nhiêu|ở đâu|khi nào"
+                    r"|có nên|nên (?:dùng|chọn)|\bwhy\b|\bhow\b", re.IGNORECASE)
+PERSONAL = re.compile(r"\b(?:bạn|cậu|em|tớ|mình|tôi|anh|chị|claude|chan)\b", re.IGNORECASE)
+# gọi tên ở đầu / cuối câu ("bạn ơi, ...", "... vậy bạn?") không phải hỏi về người đó
+VOCATIVE = re.compile(r"^\s*(?:bạn|cậu|em|claude(?:[- ]?chan)?)\s*(?:ơi\s*[,!]?|[,!])\s*"
+                      r"|\s*(?:vậy|thế|nhé|nha|hả|hở|à|ạ|ơi)?\s*(?:bạn|cậu|em|claude(?:[- ]?chan)?)?\s*(?:ơi|nhé|nha|ạ)?[\s?!.~]*$",
+                      re.IGNORECASE)
+CODEISH = re.compile(r"[{}]|\w\(\)?|=>|==|\.(?:py|js|ts|html|css|json|exe)\b|\bimport\b|\bdef\b|Traceback|Error\b")
+
+
+# nói về trời lạnh: "trời lạnh", "lạnh quá", "rét", "mặc áo ấm", "15°C"... nhưng không phải tủ lạnh, nước lạnh, lạnh lùng
+COLD_TALK = re.compile(r"(?<!tủ )(?<!nước )(?<!đồ )(?<!món )lạnh(?! lùng| gáy| nhạt| tanh)|\brét\b|buốt|cóng|tuyết|áo ấm"
+                       r"|\b(?:cold|freezing|chilly|snow\w*)\b", re.IGNORECASE)
+
+
+def about_cold(text):
+    """Câu nói về trời lạnh / bị lạnh -> dùng dáng co ro trong khăn (bi_lanh) thay cho emote model chọn."""
+    return bool(COLD_TALK.search(text))
+
+
+def asks_knowledge(text):
+    """Câu hỏi cần tra / nghĩ (kiến thức, cách làm, code...) thì mới nói "Để mình xem nào...";
+    chào hỏi, tán gẫu thì không (nghe như máy)."""
+    if KNOWLEDGE.search(text) or CODEISH.search(text) or len(text.split()) > 30:
+        return True
+    return bool(ASKING.search(text)) and not PERSONAL.search(VOCATIVE.sub(" ", text))
+
+
+def sure_knowledge(text):
+    """True: chắc là hỏi kiến thức; False: chắc là tán gẫu (không phải câu hỏi); None: lơ lửng, nên hỏi model (classify)."""
+    if KNOWLEDGE.search(text) or CODEISH.search(text) or len(text.split()) > 30:
+        return True
+    return None if ASKING.search(text) or "?" in text else False
+
+
+def too_similar(line, recent, limit=0.5):
+    """Câu na ná một câu vừa nói (trùng >= 50% số từ, chỉ khác vài chữ): nói lại nghe như máy."""
+    words = set(re.findall(r"\w+", line.lower()))
+    for old in recent:
+        other = set(re.findall(r"\w+", old.lower()))
+        if words and other and len(words & other) / len(words | other) >= limit:
+            return True
+    return False
 
 
 LIKE_VI = re.compile(r"\b(?:mình|tôi|tớ|tui|em)\s+(?:rất\s+|cực\s+|siêu\s+|cực kỳ\s+)?(không thích|thích|mê|ghiền|yêu"
@@ -103,6 +177,14 @@ def parse(content):
     except (json.JSONDecodeError, AttributeError):
         line, emote = str(content).strip(), None
     return clean(line) or "...", emote if emote in CHAT_EMOTES else "mim_cuoi"
+
+
+def parse_activity(content):
+    """"hoat_dong" -> nhãn ngắn việc người dùng đang làm ("code Python"), không có / lỗi thì ""."""
+    try:
+        return " ".join(str(json.loads(content).get("hoat_dong") or "").split())[:40]
+    except (json.JSONDecodeError, AttributeError):
+        return ""
 
 
 def parse_explaining(content):

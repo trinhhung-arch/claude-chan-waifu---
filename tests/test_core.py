@@ -1,11 +1,11 @@
 """core: cấu hình emote, câu thoại, loại app, mặt quay, lịch âm."""
 from datetime import date
 
-from claude_chan.core.config import APP_EMOTES, BLINK, APPS, CHAT_EMOTES, EMOTE_GUIDE, EMOTES, FACING, IDLE_POSES, LINES, LUNAR
+from claude_chan.core.config import APP_EMOTES, BLINK, APPS, PHONE_EMOTE, CHAT_EMOTES, EMOTE_GUIDE, EMOTES, FACING, IDLE_POSES, LINES, LUNAR
 
 # mọi câu trong LINES điền được tham số (bắt lỗi gõ nhầm {hh}...), câu chào nào cũng có chỗ cho tên
 for key, lines in LINES.items():
-    assert lines and all(isinstance(s.format(n=" Hùng", h=2, p=15, m=25, b=5, what="uống nước", name="a.txt", kind="txt", food="phở"), str) for s in lines), key
+    assert lines and all(isinstance(s.format(n=" Hùng", h=2, p=15, m=25, b=5, what="uống nước", name="a.txt", kind="txt", food="phở", t=30, q="trà hay cà phê?"), str) for s in lines), key
 assert all("{n}" in s for k in ("morning", "noon", "afternoon", "evening", "late", "monday", "friday",
                                 "birthday", "tet", "trung_thu") for s in LINES[k])
 assert set(FACING) <= set(EMOTES) and set(FACING.values()) <= {"left", "right"}
@@ -14,7 +14,7 @@ assert FACING == {"bo": "left", "soc": "right", "suy_tu": "left", "dang_nghi": "
 assert set(APP_EMOTES) == set(APPS) == {"code", "game", "chat"} and set(APP_EMOTES.values()) <= set(EMOTES)
 assert all(k in LINES for k in APPS)
 assert all(date.fromisoformat(d) for k in LUNAR for d in LUNAR[k])
-assert set(IDLE_POSES) <= set(EMOTES)
+assert set(IDLE_POSES) - {PHONE_EMOTE} <= set(EMOTES)  # dáng bấm điện thoại nằm trong thư mục con
 
 # mô tả emote khớp đúng các emote model được chọn
 assert set(EMOTE_GUIDE) == set(CHAT_EMOTES), set(EMOTE_GUIDE) ^ set(CHAT_EMOTES)
@@ -25,6 +25,7 @@ assert not special & set(CHAT_EMOTES) and len(CHAT_EMOTES) == 17
 assert set(BLINK) | set(BLINK.values()) <= set(EMOTES)
 assert APP_EMOTES["code"] == "co_vu"  # mở code = bắt đầu làm bài: cổ vũ
 assert "giải thích" in EMOTE_GUIDE["mot_sach"] and "co_vu" in EMOTE_GUIDE["mot_sach"]  # mọt sách = lúc giải thích
+assert "18+" in EMOTE_GUIDE["tinh_quai"] and "tinh_quai" not in APP_EMOTES.values()  # tinh quái chỉ cho nội dung 18+
 
 # cài đặt người dùng: kiểm giá trị nhập, đọc file đè lên mặc định, file hỏng / mục lạ thì giữ mặc định
 import json
@@ -84,3 +85,32 @@ assert config.tr("Tập trung {m} phút").format(m=25) == "Focus 25 minutes"
 config.LANGUAGE = "vi"
 assert config.tr("Đóng") == "Đóng"
 config.LANGUAGE = old
+
+# dáng buồn ngủ ban đêm nằm trong thư mục riêng, model không được chọn
+from claude_chan.core.config import COLD_EMOTE, EMOTE_DIR, NIGHT_DOZE, NIGHT_EMOTE, RAIN_EMOTE
+for _e in (NIGHT_EMOTE, NIGHT_DOZE, COLD_EMOTE, RAIN_EMOTE):
+    assert (EMOTE_DIR / f"{_e}.png").exists() and _e not in CHAT_EMOTES
+
+# thời tiết: mã WMO + nhiệt độ -> loại hiệu ứng
+from claude_chan.wellbeing import kind_of
+assert kind_of(61, 25) == "rain" and kind_of(95, 30) == "rain" and kind_of(73, -2) == "snow"
+assert kind_of(1, 35) == "hot" and kind_of(3, 12) == "cold" and kind_of(2, 25) is None and kind_of(None, 40) is None
+
+# vùng đệm 1°C: đã lạnh thì phải ấm hơn 16°C mới thôi; đã nóng thì mát hơn 32°C mới thôi
+assert kind_of(1, 15.6) is None and kind_of(1, 15.6, prev="cold") == "cold" and kind_of(1, 16.2, prev="cold") is None
+assert kind_of(1, 32.5) is None and kind_of(1, 32.5, prev="hot") == "hot" and kind_of(1, 31.8, prev="hot") is None
+
+# mỗi loại thời tiết nhắc tối đa một lần mỗi ngày, nhớ qua file (ghi vào file tạm, không đụng dữ liệu thật)
+import tempfile
+from pathlib import Path
+from claude_chan.core import config as _cfg
+from claude_chan.wellbeing import mark_said, said_today
+_real = _cfg.WEATHER_SAID_FILE
+with tempfile.TemporaryDirectory() as _d:
+    _cfg.WEATHER_SAID_FILE = Path(_d) / "da_nhac.txt"
+    assert said_today() == set()
+    mark_said("cold"); mark_said("rain"); mark_said("cold")
+    assert said_today() == {"cold", "rain"}
+    _cfg.WEATHER_SAID_FILE.write_text("2000-01-01 cold", encoding="utf-8")  # hôm khác: nhắc lại được
+    assert said_today() == set()
+_cfg.WEATHER_SAID_FILE = _real

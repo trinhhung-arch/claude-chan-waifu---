@@ -9,5 +9,9 @@ pystray
 winrt-runtime
 winrt-Windows.Media.Control
 winrt-Windows.Foundation
+# nghe tiếng máy đang phát để biết là nhạc hay video (models/yamnet.tflite); thiếu thì chỉ đoán theo tên video
+pyaudiowpatch
+ai-edge-litert
+pycaw  # bỏ lượt nghe khi app khác (Discord...) cũng đang phát tiếng
 # chỉ để tách nền ảnh emote mới (transparent.py)
 rembg

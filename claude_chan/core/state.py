@@ -11,3 +11,4 @@ class State:
     dragging: threading.Event = field(default_factory=threading.Event)  # người dùng đang kéo nhân vật: không chụp, không bình luận
     # tiêu đề cửa sổ khác gần nhất: lúc người dùng bấm vào nhân vật thì cửa sổ nhân vật đứng trước, xét cửa sổ trước đó
     seen_title: str = ""
+    sky: tuple | None = None  # thời tiết thật (mã WMO, °C, tên chỗ) do wellbeing hỏi; luồng model đọc để nhắc khi hợp
