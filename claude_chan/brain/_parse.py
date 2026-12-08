@@ -51,7 +51,10 @@ IMPLAUSIBLE = re.compile(
     r"mặt (của )?bạn|khuôn mặt|biểu cảm (của )?bạn|ánh mắt (của )?bạn|thấy bạn (cười|nhăn|khóc|ngáp|mỉm|cau|nhíu)"
     r"|(?<!giá mà )mình (?:(?:sẽ|đi|để|nên|phải|muốn) )*(pha|nấu|mang|mua|lấy|rót) (cho bạn )?(trà|nước|cà phê|cơm|mì|đồ ăn|thuốc|bánh)"
     r"|(đi|cùng) uống thuốc|ăn cùng bạn|đi ăn cùng"
-    r"|your face|your expression|i can see you|(?<!wish )i'?ll (make|bring|cook) you", re.IGNORECASE)
+    # bịa ký ức: "hồi trước bạn bảo...", "bạn từng kể..." (chỉ lọc câu tự nói; trúng cả câu nhắc ký ức thật thì nói câu khác)
+    r"|hồi trước (?:thấy |nghe )?bạn (?:bảo|kể|nói)|bạn (?:từng|có lần) (?:kể|bảo|nói)"
+    r"|your face|your expression|i can see you|(?<!wish )i'?ll (make|bring|cook) you"
+    r"|you once (?:told|said|mentioned)|you (?:told me|mentioned) before", re.IGNORECASE)
 
 
 def implausible(line):

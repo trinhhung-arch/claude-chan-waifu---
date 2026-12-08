@@ -258,6 +258,10 @@ assert not asks_knowledge("hôm nay mình code mệt quá") and not asks_knowled
 assert implausible("Mình thấy bạn mặt bạn nghiêm trọng thế") and implausible("Có lẽ mình nên đi pha trà ấm ấm cho bạn")
 assert implausible("Đọc xong chắc mình phải đi uống thuốc với bạn đó") and implausible("I can see your face looks tired")
 assert not implausible("Giá mà mình pha trà cho bạn được nhỉ~") and not implausible("Code nãy giờ, uống miếng nước đi~")
+assert implausible("Hồi trước bạn bảo có phim làm bạn khóc dữ lắm, phim gì thế?") and implausible("Bạn từng kể thích mèo mà")
+assert implausible("Hồi trước thấy bạn khóc dữ lắm") and implausible("You once told me you love cats")
+assert not implausible("Hồi trước có bộ phim nào làm bạn khóc hết nước mắt không?")  # hỏi chuyện cũ thì được
+assert not implausible("Hồi nãy bạn nói mệt, đỡ chưa?")  # chuyện vừa nói trong cuộc trò chuyện thì được
 assert too_similar("Bạn nghe nhạc 'Việt Nam Ơi' à? Bài này mình cũng thích lắm đó!",
                    ["Ui, đang nghe nhạc 'Việt Nam Ơi' à? Bài này mình cũng thích lắm đó!"])
 assert not too_similar("Đọc tài liệu chăm ghê, có cần mình giúp không?", ["Nghe nhạc hay quá, đang làm gì đó?"])
