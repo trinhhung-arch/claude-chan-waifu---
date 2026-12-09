@@ -135,7 +135,7 @@ def main():
             emote = COLD_EMOTE
         emote = char.sleepy_face(emote)  # khuya lim dim: nói gì (kể cả trả lời, giải thích) cũng giữ mặt buồn ngủ
         char.say(line, emote, answer=answer)
-        if not answer and "?" in line and not char.dozing:  # tự hỏi (chuyện phiếm...): bấm bong bóng để trả lời
+        if not answer and brain.ASKING.search(line) and not char.dozing:  # tự hỏi (cả khi quên dấu ?): bấm bong bóng để trả lời
             char.allow_reply(line)
             char.pending_question = (line, time.time())  # chưa đáp mà rời máy: quay lại thì hỏi lại một lần
         if not MOCK:  # mock chọn emote ngẫu nhiên, ghi vào chỉ làm rối nhật ký

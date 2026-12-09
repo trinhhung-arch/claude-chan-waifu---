@@ -6,14 +6,14 @@ import sys
 import threading
 import time
 from collections import deque
-from datetime import date
+from datetime import date, datetime
 
-from ..core.config import (ANSWER_MODEL, ANSWER_ON, BUSY_TALK_SECONDS, CHAT_EMOTES, CHITCHAT_CHANCE, CHITCHAT_FRESH_DAYS, CHITCHAT_PROMPT, CHITCHAT_SEEDS, COMMENT_GAP, COMMENT_ON, COMMENT_PROMPT, GAME_INTERVAL,
-                           HANDS_OFF_SECONDS, HISTORY_TURNS, INTERVAL, MOCK, NIGHT_HOURS, SLEEPY_NOTE, RECAP_CHANCE, SAME_TAB_GAP, SAME_TAB_MAX, STILL_TALK_SECONDS, SWITCH_CHANCE, SWITCH_SETTLE, TITLE, tr)
+from ..core.config import (ANSWER_MODEL, ANSWER_ON, BUSY_TALK_SECONDS, CHAT_EMOTES, CHITCHAT_CHANCE, CHITCHAT_FRESH_DAYS, CHITCHAT_PROMPT, CHITCHAT_SEEDS, CHITCHAT_WAIT_NOTE, COMMENT_GAP, COMMENT_ON, COMMENT_PROMPT, COMMENT_WAIT_PROMPT, FOLLOWUP_PROMPT, GAME_INTERVAL,
+                           HANDS_OFF_SECONDS, HISTORY_TURNS, INTERVAL, MOCK, NIGHT_HOURS, QUESTION_WAIT, SLEEPY_NOTE, RECAP_CHANCE, SAME_TAB_GAP, SAME_TAB_MAX, STILL_TALK_SECONDS, SWITCH_CHANCE, SWITCH_SETTLE, TITLE, tr)
 from ..core import config
 from ..desktop import active_title, activity_key, fullscreen, idle_seconds, now_playing, playing_music
 from ..dialogue import pick
-from ..memory import remember
+from ..memory import drop_followups, due_followup, plan_followups, remember
 from ..vision import changed, is_private, screenshot, to_jpeg
 from ._api import make_client
 from ._client import chat
@@ -32,6 +32,10 @@ class Cancelled(Exception):
 
 
 MUSIC_WORDS_SAID = re.compile(r"nhạc|bài hát|bài này|giai điệu|music|song|tune", re.IGNORECASE)
+# câu tự nói đòi người dùng đáp: câu hỏi, cả khi model quên dấu ? ("kể mình nghe với!", "đố bạn...", "...đúng không~",
+# "ăn gì chưa đó"). Không bắt "...không ta": hay là tự hỏi mình ("có món gì lạ không ta"), không phải hỏi người dùng
+ASKING = re.compile(r"\?|kể (?:cho )?(?:mình|tớ) nghe|kể nghe|tell me|không biết bạn|đúng không|đố bạn"
+                    r"|(?:không|hông|chưa) (?:đó|vậy|nhỉ|hen)\b", re.IGNORECASE)
 
 
 def music_note(recent=()):
@@ -68,9 +72,47 @@ def reply_hint(question, minutes):
             " nhắc tới nó.\n")
 
 
-def pick_seed(rnd=random, today=None):
+def question_note(asked, open_q, now):
+    """Bạn bè thật không hỏi lại chuyện đã hỏi trong ngày, và hỏi mà mình chưa đáp thì thôi hỏi dồn.
+    asked: câu tự hỏi người dùng hôm nay; open_q: lúc hỏi câu gần nhất mà họ chưa đáp (None: đã đáp / chưa hỏi)."""
+    note = (" Hôm nay bạn đã hỏi người dùng: " + " | ".join(asked) + ". Đừng hỏi lại những ý đó, kể cả hỏi bằng cách khác."
+            if asked else "")
+    if open_q is not None and now - open_q < QUESTION_WAIT:
+        note += (" Câu hỏi gần nhất họ CHƯA trả lời (chắc đang bận): lần này KHÔNG hỏi gì, cũng đừng bảo họ kể, chỉ nhận"
+                 " xét hoặc cảm thán một câu ngắn.")
+    return note
+
+
+def asked_today(path, today=None):
+    """Tắt app mở lại trong ngày vẫn nhớ: đọc nhật ký hôm nay -> (câu đã tự hỏi, lúc hỏi câu cuối nếu người dùng chưa
+    đáp). Có dòng "trả lời" sau câu hỏi nghĩa là người dùng đã nhắn gì đó: coi như đã đáp. Đọc lỗi thì như chưa hỏi gì."""
+    today = today or time.strftime("%Y-%m-%d")
+    asked, open_q = deque(maxlen=8), None
+    try:
+        for row in path.read_text(encoding="utf-8").splitlines():
+            parts = row.split("\t", 3)
+            if len(parts) < 4 or not parts[0].startswith(today):
+                continue
+            if parts[1] == "trả lời":
+                open_q = None
+            elif parts[1] == "bình luận" and ASKING.search(parts[3]):
+                asked.append(parts[3])
+                open_q = datetime.strptime(parts[0], "%Y-%m-%d %H:%M:%S").timestamp()
+    except (OSError, ValueError):
+        return deque(maxlen=8), None
+    return asked, open_q
+
+
+def as_tell(seed):
+    """Ý "hỏi họ X" -> "kể mình X" (trong kho ý, "mình" là Claude-chan, "họ" là người dùng): lúc người dùng chưa đáp câu
+    hỏi trước thì tự kể về mình thay vì hỏi tiếp. Ý không bắt đầu bằng "hỏi" giữ nguyên."""
+    return re.sub(r"\bhọ\b", "mình", re.sub(r"^hỏi (?:họ )?", "kể mình ", seed)) if seed.startswith("hỏi ") else seed
+
+
+def pick_seed(rnd=random, today=None, waiting=False):
     """Bốc một ý gợi chuyện phiếm chưa dùng trong CHITCHAT_FRESH_DAYS ngày (nhớ qua file, kể cả tắt app mở lại); dùng
-    hết rồi thì bốc lại từ đầu. Không ghi được file thì vẫn bốc, chỉ là có thể lặp sớm."""
+    hết rồi thì bốc lại từ đầu. Không ghi được file thì vẫn bốc, chỉ là có thể lặp sớm.
+    waiting: người dùng chưa đáp câu hỏi trước -> bỏ qua ý cần họ đáp (ý kết thúc bằng "?")."""
     today = today or date.today()
     used = {}
     try:
@@ -80,7 +122,8 @@ def pick_seed(rnd=random, today=None):
                 used[seed] = day
     except (OSError, ValueError):
         pass
-    seed = rnd.choice([s for s in CHITCHAT_SEEDS if s not in used] or CHITCHAT_SEEDS)
+    pool = [s for s in CHITCHAT_SEEDS if not (waiting and s.endswith("?"))]
+    seed = rnd.choice([s for s in pool if s not in used] or pool)
     used[seed] = today.isoformat()
     try:
         config.CHITCHAT_USED_FILE.write_text("".join(f"{d}\t{s}\n" for s, d in used.items()), encoding="utf-8")
@@ -183,6 +226,10 @@ def worker(out, asks, state):
     key, cur_title, switch = None, "", None  # việc đang làm, tiêu đề cửa sổ, (lúc chuyển, tiêu đề việc trước)
     tick = time.time()  # lượt vòng lặp trước (bù giờ vắng mặt cho last_comment)
     last_comment = None  # (câu, lúc, việc) câu tự nói gần nhất: người dùng đáp lại thì nói tiếp đúng mạch
+    # câu tự hỏi hôm nay (để không hỏi lại) và lúc hỏi câu gần nhất mà người dùng chưa đáp (gõ gì cũng coi như đã đáp):
+    # đọc lại từ nhật ký, nên tắt app mở lại trong ngày vẫn nhớ
+    asked, open_q = asked_today(config.LOG_FILE)
+    asked_day = time.strftime("%Y-%m-%d")
     busy_since = None  # đang chờ người dùng rảnh tay từ lúc nào (ghi log một lần mỗi đợt chờ)
 
     def current_title():
@@ -197,6 +244,8 @@ def worker(out, asks, state):
         now = time.time()
         if state.sleeping.is_set() and last_comment:  # người dùng rời máy: thời gian vắng không tính vào "câu hỏi còn mới"
             last_comment = (last_comment[0], last_comment[1] + now - tick, last_comment[2])
+        if state.sleeping.is_set() and open_q:  # rời máy không phải là lơ câu hỏi: giờ vắng không tính
+            open_q += now - tick
         tick = now
         # chơi game / xem video toàn màn hình: nói thưa hơn cho đỡ phiền
         interval = (15 if MOCK else GAME_INTERVAL) if fullscreen() else (5 if MOCK else INTERVAL)
@@ -232,9 +281,9 @@ def worker(out, asks, state):
                 ago = now - last_comment[1]
                 if last_comment[2] == key and ago < 300:
                     history.append({"role": "assistant", "content": last_comment[0]})
-                elif "?" in last_comment[0] and ago < 1800:  # 30 phút ngồi máy (giờ rời máy không tính)
+                elif ASKING.search(last_comment[0]) and ago < 1800:  # 30 phút ngồi máy (giờ rời máy không tính)
                     reply_note = reply_hint(last_comment[0], ago / 60)
-            last_comment = None
+            last_comment = open_q = None
             try:
                 blind = clip or state.paused.is_set() or is_private(title)  # tạm dừng / riêng tư: trả lời mà không nhìn màn hình
                 if clip:
@@ -255,6 +304,7 @@ def worker(out, asks, state):
                     prompt = reply_note + prompt  # đặt đầu lời dặn: để cuối thì model hay bỏ qua
                     if not blind:
                         prompt += timeline_note(timeline[1:])
+                plans = []  # chuyện sắp tới người dùng kể (mai thi...): để hôm sau hỏi han
                 if MOCK:  # giả lập: "nhớ" -> ghi nhớ nguyên câu; nhắc việc / giờ tập trung hiểu bằng quick_intent
                     line = (f"(thử) Đoạn bạn copy: {text[:40]}..." if clip
                             else f"(thử) Bạn hỏi: {text}" + (" (mình không nhìn màn hình)" if blind else ""))
@@ -265,7 +315,7 @@ def worker(out, asks, state):
                     line, emote, facts = ((pick("no_model_ok"), "nhay_mat_ok", []) if remind or focus
                                           else (pick("no_model"), "buon", []))
                 else:
-                    line, emote, facts, remind, focus = chat(client, prompt, None, list(history), learn=not clip, about=text,
+                    line, emote, facts, remind, focus, plans = chat(client, prompt, None, list(history), learn=not clip, about=text,
                                                              model=ANSWER_MODEL)
                 if clip and (MOCK or ANSWER_ON):  # giải thích / dịch đoạn vừa copy luôn là lúc giải thích: kính mọt sách
                     emote = "mot_sach"
@@ -274,6 +324,10 @@ def worker(out, asks, state):
                 if not clip:  # tự nói thích / ghét gì thì luôn nhớ, kể cả khi tắt AI hay model quên ghi
                     facts = [*facts, *likes_from(text)]
                 remember(facts)  # nhớ lặng lẽ, không thêm "(Mình nhớ rồi nha!)" vào câu trả lời
+                if not clip:  # tự kể chuyện đã diễn ra ("thi xong rồi") thì khỏi hỏi han; chuyện sắp tới thì ghi để hỏi sau
+                    drop_followups(text)
+                    for what in plan_followups(plans):
+                        log(f"Ghi để hỏi han sau: {what}")
                 at = lambda minutes: time.strftime('%H:%M', time.localtime(time.time() + minutes * 60))
                 if focus:  # phiên làm việc: app canh giờ + nhắc nghỉ, không cần thêm lời nhắc trùng
                     remind = None
@@ -337,10 +391,17 @@ def worker(out, asks, state):
                 hiding, switch = True, None
                 continue
             hiding = False
-            chit = streak >= 2 and not due_switch and random.random() < CHITCHAT_CHANCE  # ở lâu một tab: xen chuyện phiếm
-            if chit:  # không chụp màn hình
+            today = time.strftime("%Y-%m-%d")
+            if today != asked_day:  # qua ngày mới: chuyện hôm qua đã hỏi thì hôm nay hỏi lại được
+                asked_day = today
+                asked.clear()
+            waiting = open_q is not None and time.time() - open_q < QUESTION_WAIT  # câu tự hỏi trước chưa được đáp
+            # chuyện người dùng kể trước đó (thi, phỏng vấn...) đã tới ngày: hỏi han trước mọi chuyện khác
+            follow = None if waiting or due_switch else due_followup()
+            chit = not follow and streak >= 2 and not due_switch and random.random() < CHITCHAT_CHANCE  # ở lâu một tab: xen chuyện phiếm
+            if chit or follow:  # không chụp màn hình
                 img, jpeg, shot_key, was_switch = last, None, key, None
-                log("Lượt chuyện phiếm (ở lâu một tab)")
+                log(f"Lượt hỏi han: {follow[1]}" if follow else "Lượt chuyện phiếm (ở lâu một tab)")
             else:
                 img = screenshot()
                 if not changed(img, last) and not due_switch and quiet < STILL_TALK_SECONDS:
@@ -349,12 +410,20 @@ def worker(out, asks, state):
                 if not asks.empty() or state.dragging.is_set():  # vừa có câu hỏi / bị kéo lúc đang chụp: bỏ ảnh này
                     continue
                 jpeg, shot_key, was_switch = to_jpeg(img), key, switch
-            if MOCK and chit:
-                line, emote = "(thử) Chuyện phiếm nè: bạn ăn gì chưa?", random.choice(CHAT_EMOTES)
+            if MOCK and (chit or follow):
+                line, emote = (f"(thử) {follow[1]} sao rồi?" if follow else "(thử) Chuyện phiếm nè: bạn ăn gì chưa?"), random.choice(CHAT_EMOTES)
+            elif follow:
+                when = {1: "hôm qua", 2: "hôm kia"}.get((date.today() - follow[0]).days, f"hôm {follow[0].day}/{follow[0].month}")
+                prompt = FOLLOWUP_PROMPT.format(now=time.strftime("%H:%M"), when=when, what=follow[1]) + sleepy_note(state)
+                t0 = time.time()
+                line, emote, _ = comment(prompt, None, asks, list(history), activity=False)
+                log(f"Hỏi han xong sau {time.time() - t0:.1f}s: {line[:50]}")
             elif chit:
                 said = [old for old, _ in recent]
-                prompt = CHITCHAT_PROMPT.format(now=time.strftime("%H:%M"), topic=pick_seed()) + weather_note(state.sky, said) + sleepy_note(state) + (
+                seed = pick_seed(waiting=waiting)  # đang chờ đáp: chỉ ý không cần họ đáp, "hỏi họ X" thành "kể mình X"
+                prompt = CHITCHAT_PROMPT.format(now=time.strftime("%H:%M"), topic=as_tell(seed) if waiting else seed) + weather_note(state.sky, said) + sleepy_note(state) + (
                     " Mấy câu bạn vừa nói: " + " | ".join(said) + ". Lần này nói chuyện KHÁC hẳn, đừng lặp ý." if said else "")
+                prompt += question_note(asked, open_q, time.time()) + (CHITCHAT_WAIT_NOTE if waiting else "")
                 t0 = time.time()
                 line, emote, _ = comment(prompt, None, asks, list(history), activity=False)
                 log(f"Chuyện phiếm xong sau {time.time() - t0:.1f}s: {line[:50]}")
@@ -363,7 +432,7 @@ def worker(out, asks, state):
             else:
                 same = [line for line, k2 in recent if k2 == key]  # chỉ câu cùng việc: chuyện việc cũ đừng kéo theo
                 recap = random.random() < RECAP_CHANCE  # thỉnh thoảng mới được nhắc chuyện trước đó
-                prompt = (COMMENT_PROMPT + f' Cửa sổ người dùng đang mở lúc này: "{title}".'
+                prompt = ((COMMENT_WAIT_PROMPT if waiting else COMMENT_PROMPT) + f' Cửa sổ người dùng đang mở lúc này: "{title}".'
                           + ((f' Họ VỪA chuyển sang đây từ "{was_switch[1]}": nói về việc mới này.' if recap
                               else " Họ VỪA chuyển sang việc này: nói về việc mới, đừng nhắc việc trước.") if was_switch else "")
                           + " Luôn nói về việc HIỆN TẠI trên màn hình"
@@ -373,12 +442,17 @@ def worker(out, asks, state):
                     prompt += (" Mấy câu bạn vừa nói: " + " | ".join(same)  # lần này phải nói ý khác hẳn, không lặp
                                + ". Lần này nói ý KHÁC hẳn (chuyện khác, kiểu câu khác), đừng lặp lại.")
                 prompt += timeline_note(timeline[1:], history="mention" if recap else None)
+                prompt += question_note(asked, open_q, time.time())
                 t0 = time.time()
                 line, emote, label = comment(prompt, jpeg, asks, list(history))
                 log(f"Bình luận xong sau {time.time() - t0:.1f}s model nghĩ: {line[:50]}")
                 track(timeline, label, time.strftime("%Y-%m-%d"), time.strftime("%H:%M"))
-            if not MOCK and (implausible(line) or too_similar(line, [old for old, _ in recent])):
-                log(f"Bỏ câu {'vô lý' if implausible(line) else 'lặp lại'}: {line[:60]}")
+            why = ("vô lý" if implausible(line) else "lặp lại" if too_similar(line, [old for old, _ in recent] + list(asked))
+                   else "hỏi dồn (câu hỏi trước chưa được đáp)" if waiting and ASKING.search(line) else None)
+            if not MOCK and why:
+                log(f"Bỏ câu {why}: {line[:60]}")
+                if follow:  # câu hỏi han hỏng thì thôi chuyện đó, kẻo lượt nào cũng hỏi lại hỏng lại
+                    drop_followups(follow[1])
                 last = img  # màn hình này coi như đã xem, lượt sau mới thử lại
                 continue
             if activity_key(current_title()) != shot_key:  # nghĩ xong thì người dùng đã sang việc khác: câu đã cũ
@@ -388,6 +462,11 @@ def worker(out, asks, state):
             recent.append((line, shot_key))
             streak += 1
             last_comment = (line, said_at, shot_key)
+            if ASKING.search(line):  # tự hỏi: nhớ để khỏi hỏi lại trong ngày, và chờ họ đáp rồi mới hỏi câu khác
+                asked.append(line)
+                open_q = said_at
+            if follow:
+                drop_followups(follow[1])  # hỏi han rồi: mỗi chuyện chỉ hỏi một lần
             out.put((line, emote))
             offline = False
         except Cancelled:  # người dùng vừa hỏi: trả lời ngay ở vòng sau, ảnh này lượt sau gửi lại nếu cần

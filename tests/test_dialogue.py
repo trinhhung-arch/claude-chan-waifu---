@@ -9,8 +9,10 @@ assert name_from(["tên file là main.py"]) == "" and name_from([]) == ""  # ch�
 assert name_from(["Tên là Hùng"]) == "Hùng"  # model thật hay ghi kiểu này
 assert greeting(8, "Hùng")[1] == "nhay_mat_ok" and greeting(8, "Hùng")[0] in [s.format(n=" Hùng") for s in LINES["morning"]]
 assert greeting(8)[0] in [s.format(n="") for s in LINES["morning"]] and "{" not in greeting(8)[0]
-assert [greeting(h)[1] for h in (12, 15, 20, 23, 2, 4)] == ["mim_cuoi", "le_luoi", "suy_tu", "buon_ngu", "buon_ngu", "buon_ngu"]
+assert [greeting(h)[1] for h in (12, 15, 20, 23, 2, 4)] == ["mim_cuoi", "le_luoi", "suy_tu", "ngap", "ngap", "ngap"]
 assert all(greeting(h)[1] in EMOTES for h in range(24))
+# sắp hỏi han chuyện người dùng kể hôm trước: chào không hỏi gì, kẻo hai câu hỏi dồn nhau
+assert all("?" not in greeting(h, "Hùng", ask=False)[0] for h in range(24) for _ in range(10))
 
 assert birthday_from(["Thích mèo", "Sinh nhật ngày 12/5"]) == (12, 5)
 assert birthday_from(["sinh nhật của mình là 3 tháng 11"]) == (3, 11) and birthday_from(["Sinh nhật 07-08"]) == (7, 8)

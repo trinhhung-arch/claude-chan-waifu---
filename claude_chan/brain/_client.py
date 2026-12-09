@@ -3,9 +3,12 @@ import json
 import sys
 import time
 
-from ..core.config import ANSWER_MODEL, CHAT_EMOTES, EMOTE_GUIDE, LANGUAGE, PERSONA, VISION_MODEL
-from ..memory import load_memory, relevant
-from ._parse import asks_knowledge, parse, parse_activity, parse_explaining, parse_facts, parse_focus, parse_reminder
+from ..core.config import ANSWER_MODEL, CHAT_EMOTES, EMOTE_GUIDE, LANGUAGE, PERSONA, TACT_NOTE, VISION_MODEL
+from ..memory import HEAVY, load_memory, relevant
+from ._parse import (asks_knowledge, parse, parse_activity, parse_explaining, parse_facts, parse_focus, parse_followups,
+                     parse_reminder)
+
+WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
 
 # Emote mới thêm mà chưa có mô tả thì model chỉ thấy tên
 SYSTEM = PERSONA + "\n\nChọn emote khớp với cảm xúc của câu bạn nói (chỉ ghi vào trường emote, KHÔNG viết tên emote vào câu nói):\n" + "\n".join(
@@ -33,13 +36,15 @@ def classify(client, text, model=ANSWER_MODEL):
 
 
 def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL, about="", activity=False):
-    """Gọi model -> (lời nói, emote, điều mới cần nhớ, lời nhờ nhắc (phút, việc) hoặc None, số phút tập trung hoặc None).
+    """Gọi model -> (lời nói, emote, điều mới cần nhớ, lời nhờ nhắc (phút, việc) hoặc None, số phút tập trung hoặc None,
+    chuyện sắp tới để hỏi han [(việc, còn mấy ngày)]).
     history: các lượt hỏi-đáp trước (chỉ chữ).  learn=True (chỉ khi trả lời câu người dùng tự gõ, không học từ ảnh
     màn hình): model liệt kê điều mới đáng nhớ, lời nhờ nhắc việc, và phiên làm việc N phút nếu người dùng nói tới.
     model: model trên Ollama; gpt-oss chỉ đọc chữ (đừng đưa jpeg) và được bảo nghĩ ít cho nhanh."""
-    memory = relevant(load_memory(), about)  # about: câu người dùng vừa nói, để kèm điều nhớ có liên quan
+    memory = relevant(load_memory(), about, talking=learn)  # about: câu người dùng vừa nói, để kèm điều nhớ có liên quan
     system = SYSTEM + ("\n\nNhững điều bạn nhớ về người dùng (dùng khi hợp lúc, đừng lần nào cũng nhắc):\n"
-                       + "\n".join(f"- {m}" for m in memory) if memory else "")
+                       + "\n".join(f"- {m}" for m in memory) + (TACT_NOTE if any(map(HEAVY.search, memory)) else "")
+                       if memory else "")
     props = {"loi_noi": {"type": "string"}, "emote": {"type": "string", "enum": CHAT_EMOTES}}
     if activity:  # bình luận màn hình: ghi luôn người dùng đang làm gì, để nhớ cả ngày (xem _loop.timeline_note)
         props["hoat_dong"] = {"type": "string"}
@@ -54,10 +59,25 @@ def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL,
         props["ghi_nho"] = {"type": "array", "items": {"type": "string"}}
         prompt += (' Trong "ghi_nho", liệt kê điều MỚI đáng nhớ lâu dài mà người dùng vừa tự nói về bản thân, mỗi'
                    ' điều một câu ngắn. QUAN TRỌNG NHẤT: thứ họ thích / không thích (món ăn, đồ uống, game, nhạc, ca sĩ,'
-                   ' phim, anime, môn học, màu, con vật, hoạt động...) thì LUÔN ghi, dạng "Thích ..." / "Không thích ...".'
+                   ' phim, anime, môn học, màu, con vật, hoạt động...) thì LUÔN ghi, dạng "Thích ..." / "Không thích ...";'
+                   " nhưng chỉ ghi điều họ tự nói ra, đừng tự suy (sắp thi Toán không có nghĩa là thích Toán)."
                    " Ngoài ra: tên, ngày quan trọng như sinh nhật, trường / nghề nghiệp. Không có gì mới thì để []. Không ghi việc tạm thời trong hôm nay (đang làm gì trong bao lâu,"
                    " hẹn giờ, lời nhắc, câu họ vừa hỏi, thứ họ đang đọc / tìm hiểu / sửa), điều đã có trong danh sách bạn nhớ"
-                   " (dù nói khác chữ) thì đừng ghi lại; không ghi mật khẩu, số tài khoản, mã OTP.")
+                   " (dù nói khác chữ) thì đừng ghi lại; không ghi mật khẩu, số tài khoản, mã OTP. Không ghi điều họ nói lúc"
+                   " đùa, trêu, thử bạn hay nói quá cho vui (câu vô lý, rùng rợn để chọc bạn); chuyện buồn / nặng (bệnh,"
+                   " mất người thân) chỉ ghi khi họ kể nghiêm túc, rõ ràng. Mỗi điều phải tự hiểu được khi đọc riêng: ghi rõ"
+                   ' tên người / thứ (vd "Thích nghe nhạc Sơn Tùng"), không dùng "họ", "nó", "cái đó".')
+        props["hoi_han"] = {"type": "array", "items": {"type": "object", "properties": {
+            "viec": {"type": "string"}, "con_ngay": {"type": "integer"}}, "required": ["viec", "con_ngay"]}}
+        today = time.localtime()
+        prompt += (f" Hôm nay là {WEEKDAYS[today.tm_wday]}, {time.strftime('%d/%m/%Y', today)}. Trong \"hoi_han\", liệt kê"
+                   " chuyện SẮP TỚI của chính người dùng mà bạn thân sẽ hỏi han lại sau khi nó xong (thi, kiểm tra, nộp bài,"
+                   ' phỏng vấn, đi chơi xa, buổi hẹn, trận đấu...): "viec" = tả ngắn 2-8 chữ, đọc riêng vẫn hiểu (vd "thi'
+                   ' cuối kỳ môn Toán", "đi Đà Lạt với gia đình"); "con_ngay" = mấy ngày nữa thì diễn ra (hôm nay = 0, mai'
+                   " = 1, thứ Sáu này = số ngày từ hôm nay tới thứ Sáu); việc đang theo đuổi nhiều ngày thì ghi đúng việc"
+                   ' đó (vd "ôn IELTS", đừng đổi thành "thi IELTS") và con_ngay = 3. Chuyện đã xong, việc hằng ngày, lời'
+                   " nhờ nhắc, chuyện buồn / nặng, câu đùa thì KHÔNG ghi. Chuyện sắp tới (kể cả chuyện buồn / nặng như"
+                   ' người thân sắp mổ) KHÔNG ghi vào "ghi_nho". Không có thì để [].')
         props["nhac_phut"], props["nhac_viec"] = {"type": "integer"}, {"type": "string"}
         props["tap_trung_phut"] = {"type": "integer"}
         prompt += (f" Bây giờ là {time.strftime('%H:%M')}. Nếu người dùng nói sắp làm việc / học / code / tập trung"
@@ -90,8 +110,8 @@ def chat(client, prompt, jpeg=None, history=(), learn=False, model=VISION_MODEL,
     if activity:
         return (*parse(content), parse_activity(content))
     if not learn:
-        return (*parse(content), [], None, None)
+        return (*parse(content), [], None, None, [])
     line, emote = parse(content)
     if parse_explaining(content):  # giải thích điều gì thì luôn là mọt sách, không để model tự chọn emote khác
         emote = "mot_sach"
-    return line, emote, parse_facts(content), parse_reminder(content), parse_focus(content)
+    return line, emote, parse_facts(content), parse_reminder(content), parse_focus(content), parse_followups(content)

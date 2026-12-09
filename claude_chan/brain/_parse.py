@@ -24,7 +24,7 @@ _PRONOUNS = [(re.compile(r"\b(tao|tớ|tôi)\b", re.IGNORECASE), "mình"),
              (re.compile(r"\bem(?= (thấy|nghĩ|cũng|là|sẽ|muốn|nhớ|biết|hiểu|tin|đang|vừa|thích)\b)", re.IGNORECASE), "mình")]
 
 
-_FIELDS = re.compile(r"\b(loi_noi|hoat_dong|ghi_nho|giai_thich|nhac_phut|nhac_viec|tap_trung_phut)\b")
+_FIELDS = re.compile(r"\b(loi_noi|hoat_dong|ghi_nho|giai_thich|nhac_phut|nhac_viec|tap_trung_phut|hoi_han|con_ngay)\b")
 
 
 def fix_pronouns(line):
@@ -51,6 +51,8 @@ IMPLAUSIBLE = re.compile(
     r"mặt (của )?bạn|khuôn mặt|biểu cảm (của )?bạn|ánh mắt (của )?bạn|thấy bạn (cười|nhăn|khóc|ngáp|mỉm|cau|nhíu)"
     r"|(?<!giá mà )mình (?:(?:sẽ|đi|để|nên|phải|muốn) )*(pha|nấu|mang|mua|lấy|rót) (cho bạn )?(trà|nước|cà phê|cơm|mì|đồ ăn|thuốc|bánh)"
     r"|(đi|cùng) uống thuốc|ăn cùng bạn|đi ăn cùng"
+    # kể mình đã ăn uống thật (ý "chọn ăn sáng bánh mì hay xôi" lúc chờ đáp ra "Sáng nay mình chọn ăn bánh mì" 4/4 lần)
+    r"|(?:sáng|trưa|chiều|tối) (?:nay|qua) mình (?:\w+ ){0,2}(?:ăn|uống)\b"
     # bịa ký ức: "hồi trước bạn bảo...", "bạn từng kể..." (chỉ lọc câu tự nói; trúng cả câu nhắc ký ức thật thì nói câu khác)
     r"|hồi trước (?:thấy |nghe )?bạn (?:bảo|kể|nói)|hồi trước (?:mình )?(?:nghe|thấy) (?:bảo|nói|kể)"
     r"|bạn (?:từng|có lần) (?:kể|bảo|nói)"
@@ -208,6 +210,24 @@ def parse_facts(content):
     if not isinstance(facts, list):
         return []
     return [" ".join(str(f).split())[:200] for f in facts if str(f).strip()][:5]
+
+
+def parse_followups(content):
+    """"hoi_han" -> [(việc, còn mấy ngày)]: chuyện sắp tới người dùng vừa kể (mai thi, thứ 6 phỏng vấn...) để hôm sau ngày
+    đó hỏi han; hỏng / số ngày vô lý (âm, quá 30) thì bỏ."""
+    try:
+        items = json.loads(content).get("hoi_han", [])
+    except (json.JSONDecodeError, AttributeError):
+        return []
+    out = []
+    for item in items if isinstance(items, list) else []:
+        try:
+            what, days = " ".join(str(item.get("viec") or "").split())[:80], int(item.get("con_ngay"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if what and 0 <= days <= 30:
+            out.append((what, days))
+    return out[:3]
 
 
 def parse_reminder(content):

@@ -20,8 +20,8 @@ assert set(IDLE_POSES) - {PHONE_EMOTE} <= set(EMOTES)  # dáng bấm điện tho
 assert set(EMOTE_GUIDE) == set(CHAT_EMOTES), set(EMOTE_GUIDE) ^ set(CHAT_EMOTES)
 assert len(EMOTES) == 28 and {"mim_cuoi", "xau_ho", "co_vu", "bi_keo", "dang_nghi", "chong_mat", "ngap"} <= set(EMOTES)
 # ảnh bị kéo / đang chờ / chóng mặt / ngáp / nhắm mắt chớp chỉ dùng trong lúc đó: model không chọn
-special = {"bi_keo", "dang_nghi", "chong_mat", "ngap", "duoc_xoa", "phe_qua", "bo", *BLINK.values()}
-assert not special & set(CHAT_EMOTES) and len(CHAT_EMOTES) == 17
+special = {"bi_keo", "dang_nghi", "chong_mat", "ngap", "duoc_xoa", "phe_qua", "bo", "buon_ngu", *BLINK.values()}
+assert not special & set(CHAT_EMOTES) and len(CHAT_EMOTES) == 16
 assert set(BLINK) | set(BLINK.values()) <= set(EMOTES)
 assert APP_EMOTES["code"] == "co_vu"  # mở code = bắt đầu làm bài: cổ vũ
 assert "giải thích" in EMOTE_GUIDE["mot_sach"] and "co_vu" in EMOTE_GUIDE["mot_sach"]  # mọt sách = lúc giải thích
@@ -78,6 +78,14 @@ if config.LANGUAGE == "vi":  # máy đang để tiếng Anh thì config.LINES đ
         assert _en.LINES[key] and all(holes(s) <= allowed for s in _en.LINES[key]), key
 for key, label, group, *_ in config.SETTINGS:
     assert label in _en.UI and group in _en.UI, key
+# Claude-chan có sở thích cố định ở cả hai thứ tiếng (không ghi thì mỗi lần nói một kiểu), câu mẫu không được nói ngược
+# danh sách (từng có "Mình ghét nhất mấy hôm mưa dầm" trong khi lần nào hỏi cũng bảo thích mưa)
+if config.LANGUAGE == "vi":
+    assert "SỞ THÍCH CỦA BẠN" in config.PERSONA and "Thích trời mưa" in config.PERSONA and "ghét nhất mấy hôm mưa" not in config.PERSONA
+assert "YOUR OWN LIKES" in _en.PERSONA and "Rain, winter" in _en.PERSONA and "I hate those all-day rainy" not in _en.PERSONA
+# câu chào nào cũng có câu không hỏi gì (dùng khi sắp hỏi han chuyện khác), cả hai thứ tiếng
+assert all(any("?" not in s for s in lines[k]) for lines in (config.LINES, _en.LINES)
+           for k in ("morning", "noon", "afternoon", "evening", "late"))
 old = config.LANGUAGE
 config.LANGUAGE = "en"
 assert config.tr("Đóng") == "Close" and config.tr("chưa dịch") == "chưa dịch"

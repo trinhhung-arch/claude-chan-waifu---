@@ -24,6 +24,13 @@ assert parse_focus('{"tap_trung_phut": 40}') == 40 and parse_focus('{"tap_trung_
 for bad in ('{"tap_trung_phut": 0}', '{"tap_trung_phut": 500}', '{"tap_trung_phut": null}', '{"loi_noi": "hi"}', "hỏng", "[1]"):
     assert parse_focus(bad) is None, bad
 
+# chuyện sắp tới để hôm sau hỏi han: [(việc, còn mấy ngày)], bỏ mục hỏng / số ngày vô lý
+from claude_chan.brain import parse_followups
+assert parse_followups('{"hoi_han": [{"viec": " thi  Toán ", "con_ngay": 1}, {"viec": "", "con_ngay": 2},'
+                       ' {"viec": "đi chơi", "con_ngay": -1}, {"viec": "họp", "con_ngay": "abc"}, "rác",'
+                       ' {"viec": "phỏng vấn", "con_ngay": "3"}]}') == [("thi Toán", 1), ("phỏng vấn", 3)]
+assert parse_followups('{"hoi_han": "không"}') == [] and parse_followups("hỏng") == [] and parse_followups("[1]") == []
+
 assert "- bi_keo" not in SYSTEM and parse('{"loi_noi": "hi", "emote": "bi_keo"}') == ("hi", "mim_cuoi")
 assert parse('{"loi_noi": " Code đẹp ghê! ", "emote": "lap_lanh"}') == ("Code đẹp ghê!", "lap_lanh")
 assert parse('{"loi_noi": "hi", "emote": "khong_co"}') == ("hi", "mim_cuoi")  # emote lạ
@@ -47,7 +54,7 @@ memory.MEMORY_FILE = Path(tempfile.mkdtemp()) / "ky_uc.txt"  # ký ức giả, k
 memory.MEMORY_FILE.write_text("Bạn tên Hùng\n", encoding="utf-8")
 try:
     # bình luận màn hình: có ảnh, có ký ức, KHÔNG học, KHÔNG nhắc việc
-    assert chat(FakeClient(), "xem màn hình", b"jpg") == ("Lỗi đỏ kìa!", "soc", [], None, None)
+    assert chat(FakeClient(), "xem màn hình", b"jpg") == ("Lỗi đỏ kìa!", "soc", [], None, None, [])
     system, user = sent["messages"]
     assert all(f"- {e}: {EMOTE_GUIDE[e]}" in system["content"] for e in CHAT_EMOTES)
     assert "- Bạn tên Hùng" in system["content"]  # ký ức được gửi kèm
@@ -56,13 +63,23 @@ try:
     # trả lời câu hỏi: gửi kèm lịch sử và giờ hiện tại, được học, được nhờ nhắc
     hist = [{"role": "user", "content": "đây là gì"}, {"role": "assistant", "content": "logo đó"}]
     assert chat(FakeClient(), "15 phút nữa nhắc mình uống nước", history=hist, learn=True) == (
-        "Lỗi đỏ kìa!", "soc", ["Đang làm logo waifu"], (15, "uống nước"), None)
+        "Lỗi đỏ kìa!", "soc", ["Đang làm logo waifu"], (15, "uống nước"), None, [])
     assert sent["messages"][1:3] == hist and "images" not in sent["messages"][3]  # không nhìn màn hình thì không gửi ảnh
-    assert sent["format"]["required"] == ["loi_noi", "giai_thich", "emote", "ghi_nho", "nhac_phut", "nhac_viec",
+    assert sent["format"]["required"] == ["loi_noi", "giai_thich", "emote", "ghi_nho", "hoi_han", "nhac_phut", "nhac_viec",
                                           "tap_trung_phut"]
+    import time  # chuyện sắp tới: model cần thứ, ngày hôm nay để đổi "thứ Sáu này" ra số ngày
+    assert time.strftime("%d/%m/%Y") in sent["messages"][3]["content"] and "hoi_han" in sent["messages"][3]["content"]
     assert "giai_thich" in sent["messages"][3]["content"]  # có dặn model khi nào là đang giải thích
     assert "Không ghi việc tạm thời" in sent["messages"][3]["content"]  # "đang code 20 phút" không vào ký ức
+    assert "lúc đùa" in sent["messages"][3]["content"]  # câu đùa / thử nhân vật không thành ký ức
     assert "Bây giờ là " in sent["messages"][3]["content"]  # model cần giờ để đổi "lúc 3 giờ chiều" ra số phút
+    # chuyện buồn trong ký ức: chỉ gửi lúc người dùng đang nói chuyện, kèm lời dặn tế nhị; tự bình luận thì không gửi
+    from claude_chan.core.config import TACT_NOTE
+    memory.MEMORY_FILE.write_text("Bạn tên Hùng\nBà ngoại mất năm 2020\n", encoding="utf-8")
+    chat(FakeClient(), "xem màn hình", b"jpg")
+    assert "Bà ngoại" not in sent["messages"][0]["content"] and TACT_NOTE not in sent["messages"][0]["content"]
+    chat(FakeClient(), "nay buồn quá", learn=True)
+    assert "- Bà ngoại mất năm 2020" + TACT_NOTE in sent["messages"][0]["content"]
 finally:
     memory.MEMORY_FILE = saved
 
@@ -199,6 +216,10 @@ with tempfile.TemporaryDirectory() as d:
     feed_mod.ANSWER_ON = False
     line, emote = taste([str(Path(d) / "bao_cao.docx")], fake_ask)
     assert "bao_cao.docx" in line or "docx" in line
+    (Path(d) / "README").write_bytes(b"x")  # file không đuôi: câu có sẵn phải ra "file không đuôi này...", không phải "không đuôi này..."
+    for _ in range(20):
+        line = taste([str(Path(d) / "README")], fake_ask)[0]
+        assert "không đuôi" not in line.replace("file không đuôi", ""), line
     line, emote = taste([str(Path(d) / "khong_co.png")], fake_ask)  # file đã mất: không sập, nói câu nghẹn
     assert emote == "buon"
 
@@ -260,6 +281,8 @@ assert implausible("Đọc xong chắc mình phải đi uống thuốc với b�
 assert not implausible("Giá mà mình pha trà cho bạn được nhỉ~") and not implausible("Code nãy giờ, uống miếng nước đi~")
 assert implausible("Hồi trước bạn bảo có phim làm bạn khóc dữ lắm, phim gì thế?") and implausible("Bạn từng kể thích mèo mà")
 assert implausible("Hồi trước thấy bạn khóc dữ lắm") and implausible("You once told me you love cats")
+assert implausible("Sáng nay mình chọn ăn bánh mì thay vì xôi đó.") and implausible("Tối qua mình uống trà sữa nè")
+assert not implausible("Ước gì sáng nay được ăn bánh mì ha") and not implausible("Sáng nay bạn ăn gì chưa?")
 assert implausible("Hồi trước nghe bảo bạn hay xem phim buồn lắm") and implausible("Hồi trước mình nghe nói bạn thích mèo")
 assert not implausible("Hồi trước có bộ phim nào làm bạn khóc hết nước mắt không?")  # hỏi chuyện cũ thì được
 assert not implausible("Hồi nãy bạn nói mệt, đỡ chưa?")  # chuyện vừa nói trong cuộc trò chuyện thì được
@@ -323,4 +346,11 @@ with _tf.TemporaryDirectory() as _d:
     assert pick_seed(_rnd, _day) in CHITCHAT_SEEDS  # hết kho: bốc lại từ đầu, không lỗi
     _cfg.CHITCHAT_USED_FILE.write_text(f"{(_day - _td(days=20)).isoformat()}\t{CHITCHAT_SEEDS[0]}\n", encoding="utf-8")
     assert len(set(pick_seed(_rnd, _day) for _ in range(400))) > 150  # ý dùng từ 20 ngày trước: được bốc lại
+_cfg.CHITCHAT_USED_FILE = _real
+# người dùng chưa đáp câu hỏi trước: không bốc ý cần họ đáp (kết thúc bằng "?")
+_pool = {s for s in CHITCHAT_SEEDS if not s.endswith("?")}
+assert len(_pool) >= 100  # lúc chờ vẫn đủ ý cho đa dạng
+with _tf.TemporaryDirectory() as _d:
+    _cfg.CHITCHAT_USED_FILE = _P(_d) / "used.txt"
+    assert {pick_seed(_rnd, _day, waiting=True) for _ in range(300)} == _pool
 _cfg.CHITCHAT_USED_FILE = _real

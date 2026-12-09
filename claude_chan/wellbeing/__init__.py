@@ -8,7 +8,7 @@ from ..core import config
 from ..core.config import AWAY_MINUTES, COLD_C, HOT_C, LOW_BATTERY, NIGHT_HOURS, TIRED_HOURS, WEATHER_MINUTES, WEATHER_ON, WEATHER_POSES, YAWN_EMOTE
 from ..desktop import battery, fullscreen, idle_seconds, online
 from ..dialogue import greeting, name_from, pick, special_day
-from ..memory import favorite_food, load_memory
+from ..memory import due_followup, favorite_food, load_memory
 from ._weather import fetch, kind_of
 
 __all__ = ["Wellbeing", "kind_of", "said_today", "mark_said"]
@@ -29,7 +29,7 @@ def mark_said(kind):
     except OSError:  # không ghi được thì thôi, cùng lắm nhắc lại
         pass
 
-WEATHER_EMOTES = {**WEATHER_POSES, "hot": "buon"}  # nhắc mưa: cầm ô; lạnh / tuyết: co ro; nóng: mặt buồn
+WEATHER_EMOTES = {**WEATHER_POSES, "hot": "mim_cuoi"}  # nhắc mưa: cầm ô; lạnh / tuyết: co ro; nóng: mỉm cười, mồ hôi tự lăn bên đầu
 
 
 class Wellbeing:
@@ -89,7 +89,8 @@ class Wellbeing:
         """Chào một lần mỗi ngày: dịp đặc biệt (sinh nhật, Tết, Trung thu, thứ Hai/Sáu) hoặc chào theo giờ."""
         memory, hour, today = load_memory(), time.localtime().tm_hour, date.today()
         special = special_day(today, hour, memory, name_from(memory))
-        line, emote = special or greeting(hour, name_from(memory))
+        # tới ngày hỏi han chuyện người dùng kể (thi, phỏng vấn...): chào không hỏi gì, kẻo hai câu hỏi dồn nhau
+        line, emote = special or greeting(hour, name_from(memory), ask=due_followup() is None)
         self.rest["greeted"] = today
         if not special and hour in NIGHT_HOURS:  # câu chào đã nhắc khuya rồi, đêm nay khỏi nhắc lại
             self.rest["night"] = today.isoformat()

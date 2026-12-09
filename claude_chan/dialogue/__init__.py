@@ -20,14 +20,15 @@ def pick(key, **kw):
     return random.choice(LINES[key]).format(**kw)
 
 
-def greeting(hour, name=""):
-    """Câu chào theo giờ -> (lời, emote)."""
+def greeting(hour, name="", ask=True):
+    """Câu chào theo giờ -> (lời, emote). ask=False: chỉ câu không hỏi gì (sắp hỏi han chuyện khác, đừng hỏi dồn)."""
     n = f" {name}" if name else ""
+    say = lambda key: random.choice([s for s in LINES[key] if ask or "?" not in s]).format(n=n)
     for start, end, key, emote in ((5, 11, "morning", "nhay_mat_ok"), (11, 14, "noon", "mim_cuoi"),
                                    (14, 18, "afternoon", "le_luoi"), (18, 22, "evening", "suy_tu")):
         if start <= hour < end:
-            return pick(key, n=n), emote
-    return pick("late", n=n), "buon_ngu"
+            return say(key), emote
+    return say("late"), "ngap"  # ngáp: còn thức mà buồn ngủ (buon_ngu là ảnh đã ngủ say, không hợp lúc đang nói)
 
 
 def birthday_from(memory):

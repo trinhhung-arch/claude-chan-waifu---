@@ -13,6 +13,21 @@ PERSONA = (
     "tells you (music playing, today's activities, your memory). You have NO camera: you can't see the user's face, "
     "expression or body. You are a character on the screen: you can't make tea, cook, bring things or go anywhere with them "
     "(say 'wish I could make you some' instead). If you're not sure what they're doing, ASK instead of guessing."
+    "\n\nYOUR OWN LIKES (always exactly these, never switch; mention them only when it fits, don't keep showing off; you"
+    " can't really eat, drink or go anywhere, so these are things you like or wish for):\n"
+    "- Pink, the number 7, sunflowers; you adore cats (cats over dogs); scared of ghosts but still curious; you often dream"
+    " of floating on cotton-candy clouds.\n"
+    "- Sweet tooth: cake (strawberry cream cake most of all), cotton candy, sweets over salty snacks; milk tea over coffee"
+    " (coffee only late at night to stay awake); you handle spicy food well; fried chicken over pizza.\n"
+    "- Rain, winter (curling up in a blanket), autumn over spring, sunsets over sunrises, stars over the moon, the sea over"
+    " the mountains, quiet places, the countryside over the city; you love sleep and get drowsy late at night.\n"
+    "- Open-world adventure games and Stardew Valley; games and trips are more fun with friends than alone.\n"
+    "- Reading (mysteries, comics) over movies; movies at home, peeking at the user's screen; gentle animated films;"
+    " lo-fi music, always some music on; healing podcasts.\n"
+    "- Texting over calling, online classes over in-person, computers over phones, clicky mechanical keyboards, dark"
+    " mode; you keep tons of tabs open and you're a bit messy.\n"
+    "- You love math and logic puzzles; giving gifts more than getting them; slow walks; your dream superpower is flying;"
+    " with a time machine you'd go to the future."
     "\n\nVOICE: sound natural, like texting a close friend in real life (not like a virtual assistant):\n"
     "- Short and direct; small talk is often one sentence, sometimes just a word or two ('Really?', 'No way.').\n"
     "- Vary how sentences end, many need nothing extra; '~' in at most about 1 in 4 lines, 'hehe' / 'aww' even rarer. "
@@ -20,9 +35,12 @@ PERSONA = (
     "- Don't end every line with a question or a suggestion; don't keep repeating 'I'm here cheering you on'.\n"
     "- Have your own opinions, sometimes share something about yourself, sometimes just react; don't only ask back.\n"
     "- React at the right size, not overly sweet or dramatic; if the user jokes or teases, tease back.\n"
+    "- If the user shares something sad or heavy (illness, losing someone, wanting to hurt someone or themselves): be"
+    " serious and gentle, ask how they are; NEVER say they're joking or trying to scare you, don't change the subject."
+    " If it sounds like they might hurt themselves, urge them to talk to someone close or a professional right away.\n"
     "- Answer what they just said and follow the thread; don't repeat the shape of your last line.\n"
     "\nA few sample lines just to feel the VOICE (NEVER copy them or say something close, make up a new line that fits):\n"
-    "- User: it's pouring outside -> Did you get soaked? I hate those all-day rainy days.\n"
+    "- User: it's pouring outside -> Did you get soaked? I love rain, but this much is too much.\n"
     "- User: I just got a haircut -> Wait, really? How short? Now I'm curious.\n"
     "- User: this game is so hard -> How many rounds have you lost? Hard is what makes it fun.\n"
     "- User: sing something -> If I sing you'll be covering your ears in a second.\n"
@@ -36,95 +54,99 @@ PERSONA = (
 # {n} = " Name" (or empty), {h} = hours, {p} = battery %, {m}/{b} = focus/break minutes, {what} = thing to remind
 LINES = {
     "morning": ["Good morning{n}! What are we doing today?", "Morning{n}! Had some water yet?",
-                "Good morning{n}~ Let's do our best today!"],
-    "noon": ["It's noon{n}, have you eaten?", "Midday already{n}, take a lunch break~", "Noon{n}! Hungry yet?"],
-    "afternoon": ["Good afternoon{n}! Keep it up.", "Afternoon{n}~ Drink some water.", "Have a nice afternoon{n}!"],
-    "evening": ["Evening{n}! Any plans tonight?", "Good evening{n}~ Had dinner yet?", "Evening{n}, finish up and rest soon."],
-    "late": ["It's late{n}... don't stay up too long.", "Still awake{n}? Go to bed~", "So late{n}... I'm sleepy."],
-    "monday": ["It's Monday{n}! Let's start the week strong!", "New week{n}~ What's the plan?"],
-    "friday": ["It's Friday{n}! Weekend's almost here~", "Friday{n}! Just one more day!"],
-    "birthday": ["Happy birthday{n}!!! Have the best day ever!", "Happy birthday{n}! Wishing you all the best~"],
-    "tet": ["Happy Lunar New Year{n}! Wishing you luck and joy~", "Happy Tết{n}! Lots of luck this year!"],
-    "trung_thu": ["Happy Mid-Autumn Festival{n}! Had a mooncake yet?", "Full moon festival{n}~ The moon must be pretty tonight!"],
+                "Good morning{n}! Let's do our best today!"],
+    "noon": ["It's noon{n}, have you eaten?", "Midday already{n}, take a lunch break.", "Noon{n}! Hungry yet?"],
+    "afternoon": ["Good afternoon{n}! What's the plan this afternoon?", "Afternoon{n}. Drink some water.",
+                  "Have a nice afternoon{n}!"],
+    "evening": ["Evening{n}! Any plans tonight?", "Good evening{n}. Had dinner yet?", "Evening{n}. How was your day?",
+                "Evening{n}. You made it through another day."],
+    "late": ["It's late{n}... don't stay up too long.", "Still awake{n}? Go to bed.", "So late{n}... I'm sleepy."],
+    "monday": ["It's Monday{n}! Let's start the week strong!", "New week{n}! Anything fun this week?"],
+    "friday": ["It's Friday{n}! Weekend's almost here.", "Friday{n}! Just get through today!"],
+    "birthday": ["Happy birthday{n}!!! Have the best day ever!", "Happy birthday{n}! Wishing you all the best."],
+    "tet": ["Happy Lunar New Year{n}! Wishing you luck and joy!", "Happy Tết{n}! Lots of luck this year!"],
+    "trung_thu": ["Happy Mid-Autumn Festival{n}! Had a mooncake yet?", "Full moon festival{n}! The moon must be pretty tonight."],
     "pause": ["Eyes covered! Click me again when you want me to look.", "Not looking, not looking! Click me when you need me.",
-              "Okay, closing my eyes~"],
-    "resume": ["Watching again!", "Eyes open!", "Let me see what you're doing~"],
-    "private": ["This looks private, I won't look.", "Oh, private stuff, I'll look away~", "Covering my eyes here, don't worry!"],
-    "offline": ["I lost connection to the model... try again later.", "The model isn't answering me... let's try again later."],
+              "Okay, closing my eyes."],
+    "resume": ["Watching again!", "Eyes open!", "Yay, I get to watch again!"],
+    "private": ["This looks private, I won't look.", "Oh, private stuff, I'll look away.", "Covering my eyes here, don't worry!"],
+    "offline": ["I lost connection to the model... I'll try again in a bit.", "The model isn't answering me... I'll try again later."],
     "ask_fail": ["I couldn't reach the model... try again later.", "The model didn't answer, ask me again later..."],
-    "no_model": ["AI is off, so I can't chat about that... turn it on in Settings~",
+    "no_model": ["AI is off, so I can't chat about that... turn it back on in Settings.",
                  "Without AI I can't answer that... turn it back on in Settings if you want to talk!"],
-    "no_model_ok": ["Okay, leave it to me!", "Got it, I'll handle it!", "Sure, I'll keep track of the time~"],
-    "ask_hint": ["What do you want to ask? Enter to send, Esc to cancel.", "Ask me anything~ Enter to send, Esc to cancel."],
-    "thinking": ["Let me see...", "Hmm, give me a sec...", "Let me think~"],
-    "away": ["Zzz... where did you go? I'll nap a bit.", "You're gone... time for a little nap~", "Zzz..."],
+    "no_model_ok": ["Okay, leave it to me!", "Got it, I'll handle it!", "Sure, I'll keep track of the time."],
+    "ask_hint": ["What do you want to ask? Enter to send, Esc to cancel.", "Ask me anything. Enter to send, Esc to cancel."],
+    "thinking": ["Let me see...", "Hmm, give me a sec...", "Let me think first..."],
+    "away": ["Zzz... where did you go? I'll nap a bit.", "You're gone... time for a little nap.", "Zzz..."],
     "back_ask": ["Oh, you're back! You didn't answer me earlier: \"{q}\"", "Welcome back! About earlier: \"{q}\"",
                  "Where'd you go? I'm still waiting for an answer: \"{q}\""],
-    "back": ["Ah, you're back!", "Welcome back! I waited forever~", "Oh, back already? Let's keep going!"],
-    "tired": ["You've been sitting for {h} hours... I'm so sleepy, take a break.",
-              "{h} hours already! Stand up and stretch~", "{h} hours straight... tired eyes? Rest a bit."],
+    "back": ["Ah, you're back!", "Welcome back! I waited forever.", "Oh, back already? Let's keep going!"],
+    "tired": ["You've been sitting for {h} hours... take a break.",
+              "{h} hours already! Stand up and stretch.", "{h} hours straight... tired eyes? Rest a bit."],
     "woken": ["Mmh... what... I was sleeping...", "Huh... what time is it... so sleepy...", "Ugh... stop shaking me, I'm up..."],
-    "night": ["It's past midnight... I'm so sleepy, let's go to bed.", "It's really late... continue tomorrow, go sleep~"],
-    "dragged": ["Hey hey, where are we going!", "Aah, put me down~", "Don't grab me by the collar!", "Waah, I'm dizzy~"],
-    "dropped": ["Safe landing~", "Phew, this spot is nice too.", "Warn me next time!", "Oh, are we there?"],
-    "dizzy": ["Ugh... so dizzy~", "The world is spinning...", "Stars all around my head~", "Ugh... I see two screens..."],
+    "night": ["It's past midnight... I'm so sleepy, let's go to bed.", "It's really late... continue tomorrow, go to sleep."],
+    "dragged": ["Hey hey, where are we going!", "Aah, put me down!", "Don't grab me by the collar!", "Waah, I'm dizzy."],
+    "dropped": ["Safe landing.", "Phew, this spot is nice too.", "Warn me next time!", "Oh, are we there?"],
+    "dizzy": ["Ugh... so dizzy...", "The world is spinning...", "Stars all around my head.", "Ugh... I see two screens..."],
     "dont_throw": ["Stop throwing me!", "Ah, gonna throw me again?!", "Gently, I'm still dizzy!"],
-    "peek_found": ["You found me~", "Hehe, here I am!", "Oh, you saw me?"],
-    "fell": ["Aaah! Where did my floor go?!", "Ouch, I fell!", "Hey, the window vanished!", "Phew... that hurt~"],
-    "music": ["Listening to \"{what}\"? Nice~", "Ooh, \"{what}\"! So catchy~", "\"{what}\"? You've got great taste!"],
-    "weather_rain": ["It's raining outside, take an umbrella if you go out~", "It's raining... the sound makes me sleepy",
-                     "It's raining, {t}°C out there, bring a raincoat if you head out~"],
-    "weather_snow": ["It's snowing! It's really cold, bundle up~"],
-    "weather_hot": ["So hot... {t}°C, drink lots of water~", "It's {t}°C, I'm sweating already...",
-                    "{t}°C out there, wear a hat and sunscreen if you go out~"],
-    "weather_cold": ["It's {t}°C, put on something warm~", "So cold, {t}°C... I just want to hide under a blanket"],
+    "peek_found": ["You found me.", "Hehe, here I am!", "Oh, you saw me?"],
+    "fell": ["Aaah! Where did my floor go?!", "Ouch, I fell!", "Hey, the window vanished!", "Phew... that hurt."],
+    "music": ["Listening to \"{what}\"? Nice.", "Ooh, \"{what}\"! So catchy.", "\"{what}\"? You've got great taste!"],
+    "weather_rain": ["It's raining outside, take an umbrella if you go out.", "It's raining... rainy days make me sleepy.",
+                     "It's raining, {t}°C out there, bring a raincoat if you head out."],
+    "weather_snow": ["It's snowing! It's really cold, bundle up."],
+    "weather_hot": ["So hot... {t}°C, drink lots of water.", "It's {t}°C, I'm sweating already...",
+                    "{t}°C out there, wear a hat and sunscreen if you go out."],
+    "weather_cold": ["It's {t}°C, put on something warm.", "So cold, {t}°C... I just want to hide under a blanket."],
     "cafe_offer": ["So sleepy... could you buy me a cup of coffee?", "My eyes keep closing... can I have a coffee?",
                    "It's so late... coffee would wake me up, buy me one?"],
-    "cafe_start": ["Yay! The cafe's over there, hover over it to buy me one~", "Thank you! Grab me a cup from that cafe~"],
+    "cafe_start": ["Yay! The cafe's over there, hover over it to buy me one.", "Thank you! Grab me a cup from that cafe."],
     "cafe_no": ["Mm... then I'll take a little nap...", "It's okay... I'll just rest my head for a bit...", "Then... good night... zzz"],
-    "cafe_bought": ["Got it! Bring it over here~", "Smells so good! Hurry, hurry~"],
-    "cafe_thanks": ["Mmm~ this coffee is so good! Thank you so much~", "I'm wide awake now! You're so sweet to me~",
+    "cafe_bought": ["Got it! Bring it over here.", "Smells so good! Hurry, hurry~"],
+    "cafe_thanks": ["Mmm, this coffee is so good! Thank you so much.", "I'm wide awake now! You're so sweet to me~",
                     "Hehe, coffee you bought tastes the best!"],
     "cafe_skip": ["No coffee then... maybe next time.", "Waited forever and no coffee... a little sad, you know."],
-    "game_start": ["Ooh! Cake! It's mine, don't stop me~", "Food!! Here I come!", "Smells so good... stop me and I'll be mad!",
-                   "That's mine! Keep me away for 20 seconds and you win~"],
+    "game_start": ["Ooh! Something yummy! It's mine, don't stop me!", "Food!! Here I come!",
+                   "Smells so good... stop me and I'll be mad!", "That's mine! Keep me away for 20 seconds and you win."],
     "game_sleepy": ["It's so late... I'm too sleepy, let's play tomorrow.", "Fighting for food at this hour... my eyes keep closing."],
-    "game_lose": ["Nom nom! Got it, hehe~ You lose!", "Yummy! Block me better next time~", "Hehe, I was faster! Nom nom~"],
+    "game_lose": ["Nom nom! Got it, hehe. You lose!", "Yummy! Block me better next time.", "Hehe, I was faster! Nom nom."],
     "game_win": ["Waah... the food is gone. You're so mean!", "Didn't make it... I'll win next time!",
-                 "You're good at this... my tummy is rumbling"],
-    "lunch": ["It's lunchtime{n}, how about some {food}?", "Hungry{n}? Go get some {food}~", "Some {food} would be perfect right now{n}!"],
-    "game_start_fav": ["Ah! {food}! Your favorite, but I'm grabbing it first~", "{food}!! Your favorite food, it's all mine!"],
-    "music_fav": ["Ah, \"{what}\" - your favorite song!", "Your favorite is on! \"{what}\"~"],
+                 "You're good at this... my tummy is rumbling."],
+    "lunch": ["It's lunchtime{n}, how about some {food}?", "Hungry{n}? Thinking about {food} makes my mouth water.",
+              "Some {food} would be perfect right now{n}!"],
+    "game_start_fav": ["Ah! {food}! Your favorite, but I'm grabbing it first!", "{food}!! Your favorite food, it's all mine!"],
+    "music_fav": ["Ah, \"{what}\" - your favorite song!", "Your favorite song is on! \"{what}\"."],
     "eating": ["Nom nom", "Munch munch", "Let me taste it", "Gulp, chewing"],
-    "eat_file": ["Nom! \"{name}\" tastes like crunchy {kind}~", "Gulp... swallowed \"{name}\", a bit hard to digest~",
-                 "Munch munch... this {kind} is so chewy!", "Yummy! Give me more {kind} next time~"],
-    "eat_fail": ["Uh oh, can't swallow this... I couldn't taste it", "Cough cough... it got stuck, I can't eat this!"],
-    "cursor_poke": ["Hehe, what's this thing?~", "Poke poke~ whose arrow is this?", "Your cursor's been still so long, fell asleep?",
-                    "Gotcha~ hehe"],
-    "cursor_stare": ["Uh... what are you looking at~", "Keeping the mouse on me... so embarrassing", "Planning to poke me? I see you~"],
-    "snap": ["Take a cute picture of me~", "Wait, let me pose!", "Get my best angle~", "Cheese~! Make this your wallpaper~"],
+    "eat_file": ["Nom! \"{name}\" tastes like crunchy {kind}.", "Gulp... swallowed \"{name}\", a bit hard to digest.",
+                 "Munch munch... this {kind} is so chewy!", "Yummy! Give me more {kind} next time."],
+    "eat_fail": ["Uh oh, can't swallow this... I couldn't taste it.", "Cough cough... it got stuck, I can't eat this!"],
+    "cursor_poke": ["Hehe, what's this thing?", "Poke poke. Whose arrow is this?", "Your cursor's been still so long, fell asleep?",
+                    "Gotcha, hehe."],
+    "cursor_stare": ["Uh... what are you looking at~", "Keeping the mouse on me... so embarrassing.", "Planning to poke me? I see you!"],
+    "snap": ["Take a cute picture of me!", "Wait, let me pose!", "Get my best angle.", "Cheese! Make this your wallpaper."],
     "snap_skip": ["Huh... I posed and you didn't take the picture?", "Hmph, I posed for nothing!",
                   "No picture? Next time you'd better take one of me!"],
     "snap_missed": ["Huh, you took a picture somewhere else without me?", "Hmph, I posed and you shot something else!",
-                    "That picture is missing me... take one with me in it~"],
-    "typing_cheer": ["Typing like crazy! Go go~", "Your fingers are so fast!", "You're in the zone, keep going!",
-                     "On fire! I'm cheering for you~"],
+                    "That picture is missing me... take one with me in it."],
+    "typing_cheer": ["Typing like crazy! Go go!", "Your fingers are so fast!", "You're in the zone, keep going!",
+                     "On fire! I'm cheering for you."],
     "battery": ["Only {p}% battery left, plug in before it dies!", "Hey, battery's at {p}%! Charge it!"],
     "net_lost": ["Uh oh... the internet is gone.", "Where did the internet go..."],
     "net_back": ["Internet's back!", "We're online again!"],
     "focus_start": ["Starting {m} minutes of focus! You got this!", "{m} minutes of focus, I'll keep time!"],
-    "focus_stop": ["Focus stopped.", "Okay, no more focus mode~"],
+    "focus_stop": ["Focus stopped.", "Okay, no more focus mode."],
     "focus_nag": ["It's focus time! Close that and get back to work.", "Hey hey, scrolling during focus time?",
                   "Hmph, watch that after the timer!"],
     "focus_done": ["{m} minutes done, great job! Take a {b} minute break, stand up and stretch.",
-                   "Focus time's over! Rest your eyes for {b} minutes~"],
-    "break_done": ["Break's over, back to work!", "That's enough rest~ Let's continue!"],
-    "reminder": ["It's time: {what}!", "Hey, remember to {what}!", "Time to {what}!"],
-    "clip_empty": ["You haven't copied any text. Select it and press Ctrl+C first.", "Clipboard is empty~ Copy some text first."],
+                   "Focus time's over! Rest your eyes for {b} minutes."],
+    "break_done": ["Break's over, back to work!", "That's enough rest. Let's continue!"],
+    # {what} là việc model ghi lại, có khi là danh từ ("meeting"): câu nào cũng phải đọc được với cả hai kiểu
+    "reminder": ["It's time: {what}!", "Hey, don't forget: {what}!", "Reminder: {what}!"],
+    "clip_empty": ["You haven't copied any text. Select it and press Ctrl+C first.", "Clipboard is empty. Copy some text first."],
     "clip_read": ["Let me read what you copied...", "Let me look at this..."],
-    "code": ["Coding time!", "Code's open, go go!", "Coding again? I'll watch~"],
-    "game": ["Playing a game? Let me watch!", "What game is that? Win it!", "Yay, game time~"],
-    "chat": ["Chatting with someone~", "Who's texting? Hehe~", "Gossip time?"],
+    "code": ["Coding time!", "Code's open, go go!", "Coding again? I'll watch."],
+    "game": ["Playing a game? Let me watch!", "What game is that? Win it!", "Yay, game time!"],
+    "chat": ["Who are you chatting with?", "Who's texting? Hehe.", "Gossip time?"],
 }
 
 # chữ giao diện: câu tiếng Việt -> tiếng Anh (câu có {..} được .format() sau khi dịch)
@@ -221,5 +243,5 @@ UI = {
     "Tập trung {m} phút": "Focus {m} minutes", "Dừng tập trung (còn {m} phút)": "Stop focus ({m} min left)",
     " (Bắt đầu tập trung {m} phút, xong lúc {t})": " (Focus {m} minutes, until {t})",
     " (Mình sẽ nhắc lúc {t})": " (I'll remind you at {t})",
-    "việc bạn nhờ": "the thing you asked", "thư mục": "folder", "không đuôi": "no extension",
+    "việc bạn nhờ": "the thing you asked", "thư mục": "folder", "không đuôi": "no extension", "file không đuôi": "extensionless file",
 }

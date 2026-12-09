@@ -41,7 +41,8 @@ def taste(paths, ask):
                       " được bên trong, chỉ biết tên và loại. Đoán xem nó là gì từ cái tên rồi nói một câu dí dỏm như vừa"
                       " nếm món đó. Rồi chọn emote hợp cảm xúc.")
             return ask(prompt, None, ANSWER_MODEL)
-        return pick("eat_file", name=p.name, kind=kind), "le_luoi"
+        # câu có sẵn dùng {kind} như danh từ ("pdf này dai quá"): file không đuôi thì gọi là "file không đuôi"
+        return pick("eat_file", name=p.name, kind=kind if p.suffix or p.is_dir() else tr("file không đuôi")), "le_luoi"
     except Exception as e:  # file bị xoá / khoá, ảnh hỏng, model lỗi...
         print("Lỗi nếm file:", repr(e), file=sys.stderr)
         return pick("eat_fail"), "buon"
